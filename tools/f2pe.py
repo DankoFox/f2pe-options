@@ -33,8 +33,12 @@ MODE_BY_PID = {
     (0x1ccf, 0x1014): 0,   # eAcloud
     (0x0e8f, 0x1224): 1,   # Keyboard & Mouse
     (0x0e8f, 0x1223): 2,   # Keyboard (tentative)
-    (0x0e8f, 0x1225): 3,   # Steam (tentative)
+    (0x054c, 0x05c4): 3,   # Steam = DualShock 4 spoof (no vendor control channel)
 }
+# In Steam mode the controller presents as a genuine Sony DualShock 4
+# (054c:05c4) and does NOT expose the 0xFF00 vendor control channel, so it
+# cannot be reached over USB until switched back with the physical key combo
+# (hold Start+FX-L+FX-R+BT-A for >3 s).
 
 # ---------------------------------------------------------------- framing
 
@@ -80,6 +84,21 @@ def find_vendor_hidraw():
     return find_vendor_hidraw_info()[0]
 
 
+def detect_steam_ds4():
+    """Return (vid, pid) if the controller is enumerating as a DualShock 4
+    (Steam mode), else None. Steam mode has no vendor control channel, so the
+    config tool cannot reach it and the user must use the physical key combo."""
+    for u in glob.glob('/sys/bus/usb/devices/*/idVendor'):
+        try:
+            vid = int(open(u, 'rb').read().strip(), 16)
+            pid = int(open(os.path.join(os.path.dirname(u), 'idProduct'), 'rb').read().strip(), 16)
+        except (OSError, ValueError):
+            continue
+        if (vid, pid) == (0x054c, 0x05c4):
+            return vid, pid
+    return None
+
+
 def find_vendor_hidraw_info():
     """Return (path, vid, pid) of the F2PE vendor control hidraw node."""
     for h in sorted(glob.glob('/sys/class/hidraw/hidraw*')):
@@ -108,6 +127,11 @@ class Device:
     def __init__(self, path=None, prefix=b'\x00', verbose=False):
         self.path = path or find_vendor_hidraw()
         if not self.path:
+            ds4 = detect_steam_ds4()
+            if ds4:
+                raise SystemExit('controller is in Steam mode (DualShock 4 %04X:%04X) '
+                                 'which has no config channel — hold Start+FX-L+FX-R+BT-A '
+                                 'for 3 s to return to eAcloud' % ds4)
             raise SystemExit('F2PE vendor control hidraw node not found')
         self.prefix = prefix
         self.verbose = verbose

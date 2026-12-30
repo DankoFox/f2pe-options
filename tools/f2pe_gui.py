@@ -247,6 +247,12 @@ class DeviceWorker(QThread):
     def _open(self):
         path, vid, pid = f2pe.find_vendor_hidraw_info()
         if not path:
+            ds4 = f2pe.detect_steam_ds4()
+            if ds4:
+                raise RuntimeError('controller is in Steam mode (DualShock 4 '
+                                   '%04X:%04X) which has no config channel — '
+                                   'hold Start+FX-L+FX-R+BT-A for 3 s to return '
+                                   'to eAcloud' % ds4)
             raise RuntimeError('F2PE vendor control hidraw node not found '
                                '(is the controller plugged in?)')
         try:
