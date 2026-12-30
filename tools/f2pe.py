@@ -27,12 +27,13 @@ VENDOR_DESC = bytes.fromhex(
 
 # Mode switch (opcode 0x0c) value <-> USB VID:PID. eAcloud is the default;
 # each other mode re-enumerates under its own PID. 1223/1225 are tentative
-# (only 1CCF:1014 and 0E8F:1224 are confirmed from captures).
+# (only 1CCF:1014 and 0E8F:1223 are confirmed from captures/live).
+# NOTE: Keyboard & Mouse and Keyboard-only BOTH enumerate as 0E8F:1223 (see
+# resolve_mode) — the USB product string is the real discriminator. This map is
+# a fallback only and must not be used as the primary mode source.
 MODE_NAMES = ['eAcloud', 'Keyboard & Mouse', 'Keyboard', 'Steam']
 MODE_BY_PID = {
     (0x1ccf, 0x1014): 0,   # eAcloud
-    (0x0e8f, 0x1223): 1,   # Keyboard & Mouse (confirmed live + action log)
-    (0x0e8f, 0x1224): 2,   # Keyboard-only (tentative)
     (0x054c, 0x05c4): 3,   # Steam = DualShock 4 spoof (no vendor control channel)
 }
 # In Steam mode the controller presents as a genuine Sony DualShock 4
@@ -100,7 +101,7 @@ def detect_steam_ds4():
 
 
 def find_vendor_hidraw_info():
-    """Return (path, vid, pid) of the F2PE vendor control hidraw node."""
+    """Return (path, vid, pid, product) of the F2PE vendor control hidraw node."""
     for h in sorted(glob.glob('/sys/class/hidraw/hidraw*')):
         dev = os.path.join(h, 'device')
         try:
@@ -109,18 +110,43 @@ def find_vendor_hidraw_info():
             continue
         if rd != VENDOR_DESC:
             continue
+        usbdev = os.path.join(dev, '..', '..')  # .../1-10 (the USB device)
         vid = pid = None
-        for name in ('idVendor', 'idProduct'):
-            try:
-                v = open(os.path.join(dev, '..', '..', name), 'rb').read().strip()
-            except OSError:
-                v = b''
-            if name == 'idVendor':
-                vid = int(v, 16) if v else None
-            else:
-                pid = int(v, 16) if v else None
-        return '/dev/' + os.path.basename(h), vid, pid
-    return None, None, None
+        product = ''
+        try:
+            vid = int(open(os.path.join(usbdev, 'idVendor'), 'rb').read().strip(), 16)
+        except (OSError, ValueError):
+            pass
+        try:
+            pid = int(open(os.path.join(usbdev, 'idProduct'), 'rb').read().strip(), 16)
+        except (OSError, ValueError):
+            pass
+        try:
+            product = open(os.path.join(usbdev, 'product'), 'rb').read().strip().decode('utf-8', 'replace')
+        except OSError:
+            product = ''
+        return '/dev/' + os.path.basename(h), vid, pid, product
+    return None, None, None, ''
+
+
+def resolve_mode(vid, pid, product=''):
+    """Return the F2PE mode index (0..3) from the USB identity, or None.
+
+    Keyboard & Mouse and Keyboard-only BOTH enumerate as 0E8F:1223 and are
+    distinguished by the USB product string ("F2PE keyboard&mouse mode" vs
+    "F2PE keyboard mode"), NOT by the PID. Steam mode presents as a Sony
+    DualShock 4 (054C:05C4) with no vendor control channel."""
+    if (vid, pid) == (0x1ccf, 0x1014):
+        return 0
+    if (vid, pid) == (0x054c, 0x05c4):
+        return 3
+    if vid == 0x0e8f:
+        p = (product or '').lower()
+        if 'mouse' in p:
+            return 1  # Keyboard & Mouse
+        if 'keyboard' in p:
+            return 2  # Keyboard-only
+    return MODE_BY_PID.get((vid, pid))
 
 
 class Device:

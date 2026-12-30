@@ -1,8 +1,9 @@
 # F2PE-Options — native Linux port
 
 Native Linux reimplementation of Gamo2's `F2PE-Options-V2.2.exe` (FAUCETWO
-Portable config / firmware tool, USB `1CCF:1014` eAcloud mode, `0E8F:1224`
-Keyboard&Mouse mode). The Windows app's HID protocol was reverse-engineered
+Portable config / firmware tool, USB `1CCF:1014` eAcloud mode, `0E8F:1223`
+Keyboard & Mouse and Keyboard modes (distinguished by USB product string),
+`054C:05C4` Steam mode (DualShock 4 spoof). The Windows app's HID protocol was reverse-engineered
 from USB captures (`captures/`) and from the binary itself; everything here
 runs natively on Linux over hidraw.
 

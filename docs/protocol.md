@@ -31,10 +31,11 @@ done
 The control node is the one whose report descriptor is
 `06 00 ff 09 01 a1 01 19 01 29 40 15 00 26 ff 00 75 08 95 40 81 00 19 01 29 40 91 00 c0`.
 
-In **Keyboard & Mouse mode** the device re-enumerates as `0E8F:1223` (capture
-addr5; README line 4/action-log say 1223 — README line 18's "1224" is a typo;
-confirmed by a live Linux test). Keyboard-only mode is likely `0E8F:1224`
-(tentative). It reboots on
+In **Keyboard & Mouse mode** and **Keyboard-only mode** the device re-enumerates
+as `0E8F:1223` — both modes share this PID and are told apart only by the USB
+product string: `F2PE keyboard&mouse mode` vs `F2PE keyboard mode` (confirmed by
+a live Linux `lsusb`/sysfs test; the capture addr5 string "F2PE keyboard mode"
+is Keyboard-only). The earlier "1224" in README line 18 is wrong. It reboots on
 mode switch and after flashing.
 
 ## 2. Frame format (64 bytes, EP 0x02 / EP 0x81)
@@ -509,8 +510,9 @@ Still open / lower priority:
    now fully mapped, see §4.)
 3. The 12-byte token's generation rule (opaque, RMW echo back); tab1
    A[11..15] meanings (firmware-owned, echo back).
-4. Check 0E8F:1223 K&M mode has the same vendor control channel on Linux
-   (not yet tested live).
+4. Check 0E8F:1223 K&M/Keyboard mode has the same vendor control channel on
+   Linux (the vendor node moved to interface 1.1 in Keyboard mode but is still
+   found by report descriptor — confirmed live).
 5. `.cyacd2` support (alternative Cypress PSoC bootloader format in the
    dialog filter) — not captured, unknown handling in the exe.
 6. `knob-set` currently refuses 0x0d without `--experimental`; the block
@@ -633,3 +635,12 @@ Still open / lower priority:
   a typo). Corrected to 1CCF:1014=0 / 0E8F:1223=1 / 0E8F:1224=2 (Keyboard-only,
   tentative) / 054C:05C4=3 (Steam). Fixed §2, session-key table, mode-switch
   timeline, and AGENTS.md. Commit `980f93b`.
+- 2026-12-30 (DEFINITIVE mode-PID resolution): live Linux `lsusb`/sysfs shows
+  **Keyboard-only mode = `0E8F:1223`** with product string `F2PE keyboard mode`,
+  and the firmware image contains `F2PE keyboard&mouse mode` (the K&M product
+  string). So K&M and Keyboard-only **share PID `0E8F:1223`** and are
+  distinguished ONLY by the USB product string. `find_vendor_hidraw_info()` now
+  returns `(path, vid, pid, product)` and `resolve_mode(vid, pid, product)`
+  maps: 1CCF:1014=0, 054C:05C4=3, 0E8F+`mouse` in product=1 (K&M), 0E8F+
+  `keyboard` in product=2 (Keyboard-only). `MODE_BY_PID` reduced to the two
+  unambiguous PIDs. This supersedes the earlier 1223/1224 PID swaps above.

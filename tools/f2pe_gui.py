@@ -245,7 +245,7 @@ class DeviceWorker(QThread):
             self.dev = None
 
     def _open(self):
-        path, vid, pid = f2pe.find_vendor_hidraw_info()
+        path, vid, pid, product = f2pe.find_vendor_hidraw_info()
         if not path:
             ds4 = f2pe.detect_steam_ds4()
             if ds4:
@@ -268,7 +268,7 @@ class DeviceWorker(QThread):
         self.dev = dev
         self.version = ver
         self.vid, self.pid = vid, pid
-        self.mode = f2pe.MODE_BY_PID.get((vid, pid)) if vid is not None else None
+        self.mode = f2pe.resolve_mode(vid, pid, product)
         return dev
 
     def _ensure_dev(self):
@@ -301,7 +301,7 @@ class DeviceWorker(QThread):
         end = time.time() + timeout
         last = None
         while time.time() < end:
-            path, vid, pid = f2pe.find_vendor_hidraw_info()
+            path, vid, pid, product = f2pe.find_vendor_hidraw_info()
             if path:
                 try:
                     dev = f2pe.Device(path)
@@ -313,7 +313,7 @@ class DeviceWorker(QThread):
                     self.dev = dev
                     self.version = ver
                     self.vid, self.pid = vid, pid
-                    self.mode = f2pe.MODE_BY_PID.get((vid, pid)) if vid is not None else None
+                    self.mode = f2pe.resolve_mode(vid, pid, product)
                     return True
                 except Exception as e:  # noqa
                     last = e
