@@ -265,6 +265,14 @@ class DeviceWorker(QThread):
         self.mode = f2pe.MODE_BY_PID.get((vid, pid)) if vid is not None else None
         return dev
 
+    def _ensure_dev(self):
+        # (Re)open the vendor channel if it is not currently held. Raises a
+        # clean RuntimeError (surfaced as "ERROR: …") instead of crashing on
+        # a None device when the controller is unplugged.
+        if self.dev is None:
+            self._open()
+        return self.dev
+
     def _read_all(self):
         dev = self.dev
         out = {'path': dev.path, 'version': self.version,
@@ -316,38 +324,44 @@ class DeviceWorker(QThread):
         return self._read_all()
 
     def op_set_state(self, d):
+        dev = self._ensure_dev()
         payload = f2pe.build_state(d)
-        self.dev.set(0x06, payload)
-        return {'sent': payload, 'state': self.dev.get(0x06, b'\x00')}
+        dev.set(0x06, payload)
+        return {'sent': payload, 'state': dev.get(0x06, b'\x00')}
 
     def op_set_lighting(self, sub, floats):
+        dev = self._ensure_dev()
         payload = f2pe.build_lighting(sub, floats)
-        self.dev.set(0x11, payload)
+        dev.set(0x11, payload)
         if sub != 4:
             # firmware only re-renders LEDs when sub 4 is written; re-send it
-            self.dev.set(0x11, bytes(self.dev.get(0x12, b'\x04')))
-        return {'sent': payload, 'sub': sub, 'table': self.dev.get(0x12, bytes([sub]))}
+            dev.set(0x11, bytes(dev.get(0x12, b'\x04')))
+        return {'sent': payload, 'sub': sub, 'table': dev.get(0x12, bytes([sub]))}
 
     def op_set_lighting_mode(self, b4):
+        dev = self._ensure_dev()
         payload = bytes(b4)
-        self.dev.set(0x17, payload)
-        return {'sent': payload, 'mode': self.dev.get(0x16, b'')}
+        dev.set(0x17, payload)
+        return {'sent': payload, 'mode': dev.get(0x16, b'')}
 
     def op_set_block(self, tab, A, C, B):
+        dev = self._ensure_dev()
         payload = f2pe.build_block(tab, A, C, B)
-        self.dev.set(0x0d, payload)
-        return {'sent': payload, 'tab': tab, 'block': self.dev.get(0x0e, bytes([tab]))}
+        dev.set(0x0d, payload)
+        return {'sent': payload, 'tab': tab, 'block': dev.get(0x0e, bytes([tab]))}
 
     def op_restore(self, val):
-        self.dev.set(0x0f, bytes([val]))
+        dev = self._ensure_dev()
+        dev.set(0x0f, bytes([val]))
         # the reference app re-handshakes after a restore-defaults command
-        self.version = self.dev.handshake()
+        self.version = dev.handshake()
         return self._read_all()
 
     def op_set_mode(self, val):
         # The controller reboots on a real mode change, usually before the ack
         # is written back — send without waiting for a reply, then reconnect.
-        self.dev.set_noreply(0x0c, bytes([val]))
+        dev = self._ensure_dev()
+        dev.set_noreply(0x0c, bytes([val]))
         ok = self._reconnect()
         if not ok:
             return {'reconnected': False, 'requested': val}
@@ -376,8 +390,9 @@ class DeviceWorker(QThread):
         total = len(frames)
         if self.version == info.get('Version') and not force:
             raise RuntimeError('device already runs %s (reflash not confirmed)' % self.version)
+        dev = self._ensure_dev()
         for i, (kind, f) in enumerate(frames):
-            self.dev.set(0x04, f[3:f[0] + 1])
+            dev.set(0x04, f[3:f[0] + 1])
             if i % 25 == 0 or i == total - 1:
                 self.progress.emit(i + 1, total, kind)
         self.close_device()
