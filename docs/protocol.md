@@ -650,3 +650,7 @@ Still open / lower priority:
   maps: 1CCF:1014=0, 054C:05C4=3, 0E8F+`mouse` in product=1 (K&M), 0E8F+
   `keyboard` in product=2 (Keyboard-only). `MODE_BY_PID` reduced to the two
   unambiguous PIDs. This supersedes the earlier 1223/1224 PID swaps above.
+- 2026-12-30 (mode-scoped tab gating + Steam WIP): gameplay tabs (K&M /
+  Keyboard / Steam) now disabled with an explanatory notice unless the
+  controller is in that exact mode; Steam greyed out in the mode combo and its
+  tab always shows a WIP notice; Globe/Light/Firmware remain always available.

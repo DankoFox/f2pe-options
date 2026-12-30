@@ -42,6 +42,10 @@ Requires PySide6 (installed for the system `python3`). Tabs:
 | Light Setup | laid out like the original exe: buttons group (VOL-L/START/VOL-R, BT-A..D, FX-L/FX-R), fonts group (All 8 lights), side group (Left/Right or ↖↙↗↘ "0/1" side buttons shown/hidden by the side effect), center group (Center1/2); each button has a colour bar and opens a colour picker (`0x11`/`0x12`); effect combos (`0x16`/`0x17`) sit beside their groups; Restore default |
 | Firmware | preview a `.skystar` (or raw bin) offline, then flash with confirmation + progress |
 
+Gameplay tabs (Keyboard && Mouse / Keyboard / Steam) are only editable when the
+controller is in that exact mode — otherwise a notice explains why and how to
+switch. Steam is greyed out in the mode combo (work in progress).
+
 Every SET is verified by reading the value back; a timestamped activity log
 is shown at the bottom. The device must not be in use by another program.
 

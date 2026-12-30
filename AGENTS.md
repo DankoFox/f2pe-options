@@ -236,6 +236,11 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   when it is unplugged (status "Not connected — waiting for controller…"), and
   re-reads when it detects a VID:PID change (mode switch). Startup with no
   device still shows the error popup once, then keeps polling silently.
+- Mode-gated tabs + Steam WIP (2026-12-30): gameplay tabs (Keyboard && Mouse,
+  Keyboard, Steam) are only editable when the controller is in that exact mode;
+  otherwise a styled notice explains why it is disabled and how to switch.
+  Globe setup / Light Setup / Firmware stay always available. Steam is greyed
+  out in the mode combo (not choosable) and its tab always shows a WIP notice.
 - Steam mode = DS4 spoof (2026-12-30): in Steam Layout the controller
   re-enumerates as a genuine Sony DualShock 4 `054C:05C4` and exposes NO
   vendor control channel, so it cannot be reached over USB. `f2pe.detect_steam_ds4()`

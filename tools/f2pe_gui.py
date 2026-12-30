@@ -17,7 +17,7 @@ import sys
 import time
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QColor, QFont, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
@@ -29,6 +29,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import f2pe  # noqa: E402
 
 MODE_NAMES = ['eAcloud Layout', 'Keyboard & Mouse Layout', 'Keyboard Layout', 'Steam Layout']
+# Why a gameplay tab is disabled when the controller is in a different mode.
+MODE_TAB_NOTICES = {
+    1: 'This tab configures the <b>Keyboard &amp; Mouse</b> layout. Switch the controller to '
+       'Keyboard &amp; Mouse mode to edit it (Globe setup → Click to SWITCH, or hold '
+       'Start+FX-L+FX-R+BT-B for 3 s).',
+    2: 'This tab configures the <b>Keyboard-only</b> layout. Switch the controller to Keyboard '
+       'mode to edit it (Globe setup → Click to SWITCH, or hold Start+FX-L+FX-R+BT-C for 3 s).',
+    3: 'Steam layout is <b>not editable yet (work in progress)</b>. Steam mode also re-enumerates '
+       'the controller as a DualShock 4 with no config channel, so it must be switched back with '
+       'the physical combo Start+FX-L+FX-R+BT-A (hold 3 s).',
+}
 AXIS_NAMES = ['Mouse X-axis', 'Mouse Y-axis']
 # display names follow the original exe (BT-A.., FX-L/FX-R, START); the last
 # four of tab 2 are the knob-rotation actions: VOLR/VOLL = VOL-L CW/CCW,
@@ -557,7 +568,15 @@ class MainWindow(QMainWindow):
 
         g2 = QGroupBox('Layout mode (opcode 0x0c — switching reboots the controller)')
         h = QHBoxLayout(g2)
-        self.cb_mode = QComboBox(); self.cb_mode.addItems(MODE_NAMES)
+        self.cb_mode = QComboBox()
+        m = QStandardItemModel(self.cb_mode)
+        for i, name in enumerate(MODE_NAMES):
+            it = QStandardItem(name)
+            if i == 3:  # Steam — WIP, not choosable
+                it.setEnabled(False)
+                it.setToolTip('Steam layout is not available yet (work in progress).')
+            m.appendRow(it)
+        self.cb_mode.setModel(m)
         self.btn_mode = QPushButton('Click to SWITCH')
         self.btn_mode.clicked.connect(self._on_mode_clicked)
         h.addWidget(self.cb_mode)
@@ -587,6 +606,11 @@ class MainWindow(QMainWindow):
         """Keyboard & Mouse (tab 1) or Keyboard-only (tab 2) layout editor."""
         w = QWidget()
         outer = QVBoxLayout(w)
+        notice = QLabel()
+        notice.setWordWrap(True)
+        notice.setStyleSheet('color: #f0d28a; background: #3a3220; padding: 10px; '
+                             'border: 1px solid #6b5a30; border-radius: 4px;')
+        outer.addWidget(notice)
         scroll = QScrollArea(); scroll.setWidgetResizable(True)
         inner = QWidget(); lay = QVBoxLayout(inner)
         names = BUTTONS_TAB1 if tab == 1 else BUTTONS_TAB2
@@ -656,7 +680,9 @@ class MainWindow(QMainWindow):
         scroll.setWidget(inner)
         outer.addWidget(scroll)
         self.layout_widgets[tab] = {'spins': spins, 'knobs': knobs,
-                                    'fwown': self.lbl_fwown}
+                                    'fwown': self.lbl_fwown,
+                                    'notice': notice, 'scroll': scroll,
+                                    'mode': tab}
         self.tabs.addTab(w, 'Keyboard && Mouse' if tab == 1 else 'Keyboard')
 
     def _key_code(self, cb):
@@ -685,6 +711,13 @@ class MainWindow(QMainWindow):
     def _build_tab_steam(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        self.steam_notice = QLabel(MODE_TAB_NOTICES[3])
+        self.steam_notice.setWordWrap(True)
+        self.steam_notice.setStyleSheet('color: #f0d28a; background: #3a3220; padding: 10px; '
+                                        'border: 1px solid #6b5a30; border-radius: 4px;')
+        lay.addWidget(self.steam_notice)
+        self.steam_body = QWidget()
+        bl = QVBoxLayout(self.steam_body)
         g = QGroupBox('Steam layout (0x0e 03) — read-only reference')
         gl = QVBoxLayout(g)
         self.lbl_steam = QLabel('-')
@@ -696,7 +729,9 @@ class MainWindow(QMainWindow):
                       'not extracted from the app yet (docs/protocol.md §4c, §9).')
         note.setWordWrap(True); note.setStyleSheet('color: #888;')
         gl.addWidget(note)
-        lay.addWidget(g)
+        bl.addWidget(g)
+        bl.addStretch(1)
+        lay.addWidget(self.steam_body)
         lay.addStretch(1)
         self.tabs.addTab(w, 'Steam')
 
@@ -831,6 +866,20 @@ class MainWindow(QMainWindow):
         self.tabs.setEnabled(enabled)
         self.btn_read.setEnabled(True)  # always allow a manual retry
 
+    def _update_mode_gating(self, mode):
+        """Enable only the gameplay tab matching the controller's current mode.
+        Lighting, Globe setup and Firmware stay enabled; disabled gameplay tabs
+        show a notice explaining why. Steam is always gated off (WIP)."""
+        for info in self.layout_widgets.values():
+            on = (mode == info['mode'])
+            info['scroll'].setVisible(on)
+            info['notice'].setVisible(not on)
+            if not on:
+                info['notice'].setText(MODE_TAB_NOTICES[info['mode']])
+        # Steam: WIP and unreachable over USB (DS4 spoof) — always gated off.
+        self.steam_body.setVisible(False)
+        self.steam_notice.setVisible(True)
+
     def _poll_detect(self):
         """Periodically watch the USB bus: auto-connect on plug-in, disable the
         UI on unplug, and re-read when the controller changes mode."""
@@ -886,6 +935,7 @@ class MainWindow(QMainWindow):
         self.lbl_18.setText(b['v18'].hex() or '-')
         if mode is not None and 0 <= mode < len(f2pe.MODE_NAMES):
             self.cb_mode.setCurrentIndex(mode)
+        self._update_mode_gating(mode)
         self.log_line('read all: version=%s state=%s  mode=%s%s'
                       % (self.version, b['state'].hex(), mode_name, idtxt))
         if b.get('reconnected') is False:
@@ -1116,6 +1166,10 @@ class MainWindow(QMainWindow):
     # ---------- mode switch / restore
     def _on_mode_clicked(self):
         val = self.cb_mode.currentIndex()
+        if val == 3:
+            QMessageBox.information(self, 'Steam mode (WIP)',
+                                    'Steam layout is not available yet (work in progress).')
+            return
         if QMessageBox.question(self, 'Switch layout mode',
                                 'Send mode switch "%s" (0x0c %02x)?\n\n'
                                 'The controller reboots and re-enumerates under a new '
