@@ -667,3 +667,8 @@ Still open / lower priority:
   tabs gained a live 'Will send' preview column (joined key names) and the
   Apply button shows '●' when there are unsaved changes; brightness '%' suffix.
   Committed `f4dfe23`.
+- 2026-12-30 (GUI polish #4, UI only): mode selector moved to a persistent top
+  bar; Globe setup became a persistent always-visible panel above the tabs
+  (two-column compact grid) since it applies to every mode; tabs reduced to 5
+  (Keyboard & Mouse / Keyboard / Steam / Light Setup / Firmware); mode bar +
+  globe panel disable when disconnected. Committed `a0a191e` + `ea1caf2`.

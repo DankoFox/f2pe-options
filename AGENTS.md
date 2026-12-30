@@ -181,8 +181,10 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
     Time BE u16, [9..10] Steam Hold Time BE u16, [11] Sensitivity 0..3,
     [12] KD Debounce idx+3 (Default/4ms/5ms), [13] Anti-accidental touch.
 - GUI BUILT: `tools/f2pe_gui.py` (PySide6, run with system `python3` or
-  `./f2pe-gui`; `.venv` has no PySide6). Tabs Globe setup / Keyboard & Mouse /
-  Keyboard / Steam (read-only) / Light setup / Firmware; worker thread, all
+  `./f2pe-gui`; `.venv` has no PySide6). Layout: status bar → persistent Mode
+  selector bar → persistent Globe setup panel (two-column, applies to every
+  mode) → 5 tabs (Keyboard & Mouse / Keyboard / Steam read-only / Light Setup /
+  Firmware); worker thread, all
   SETs verified by readback, activity log. Tested offscreen against the live
   device (read-all, state decode, lighting-mode, swatches, blocks, firmware
   preview; live brightness 100→99→100 restored to 100). Screenshots
@@ -210,6 +212,11 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   keyboard tabs now show a live 'Will send' preview column (joined key names
   per row) and the Apply button gains a '●' when there are unsaved changes;
   brightness spin shows a '%' suffix. Committed `f4dfe23`.
+- GUI polish #4 (2026-12-30, UI only): mode selector moved to a persistent top
+  bar; Globe setup became a persistent always-visible panel above the tabs
+  (two-column compact grid) since it applies to every mode; tabs reduced to 5
+  (Keyboard & Mouse / Keyboard / Steam / Light Setup / Firmware); mode bar +
+  globe panel disable when disconnected. Committed `a0a191e` + `ea1caf2`.
 - Next: relax `knob-set` refusal after a live-tested 0x0d RMW write
   (GET 0x0e 01 → modify A → SET, echoing C/B); Steam tab control (needs combo
   item lists); optional GUI polish (redesign layout closer to the original exe,
