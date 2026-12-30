@@ -662,3 +662,8 @@ Still open / lower priority:
   `lineEditBreathDownTime` (@ui+0x628, default '200' ms) whose wire field is
   NOT yet identified — added 'identify Bulbs Effect / Breath Down Time wire
   field' to the TODO list.
+- 2026-12-30 (GUI polish #3, UI only): status bar colored dot (green/amber/red)
+  via `_set_status(text,color)`; Activity log header + Clear button; keyboard
+  tabs gained a live 'Will send' preview column (joined key names) and the
+  Apply button shows '●' when there are unsaved changes; brightness '%' suffix.
+  Committed `f4dfe23`.

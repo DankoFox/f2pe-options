@@ -204,6 +204,12 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   show/hides the inactive set (solid Left/Right vs gradient ↖↙↗↘) instead of
   greying it out, so the two overlapping button sets no longer draw over each
   other. Screenshots `work/gui_preview_kb3.png`, `work/gui_preview_light3.png`.
+- GUI polish #3 (2026-12-30, UI only): status bar has a colored status dot
+  (green=connected, amber=busy/reconnecting, red=disconnected/error) via
+  `_set_status(text,color)`; Activity log got a header with a Clear button;
+  keyboard tabs now show a live 'Will send' preview column (joined key names
+  per row) and the Apply button gains a '●' when there are unsaved changes;
+  brightness spin shows a '%' suffix. Committed `f4dfe23`.
 - Next: relax `knob-set` refusal after a live-tested 0x0d RMW write
   (GET 0x0e 01 → modify A → SET, echoing C/B); Steam tab control (needs combo
   item lists); optional GUI polish (redesign layout closer to the original exe,
