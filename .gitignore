@@ -8,11 +8,14 @@ captures/*.pcapng
 # firmware images — do not commit firmware dumps per AGENTS.md)
 work/
 
-# python
+# python / packaging
 .venv/
 __pycache__/
 *.pyc
 *.pyo
+build/
+dist/
+*.egg-info/
 
 # editor/os
 *.swp

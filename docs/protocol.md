@@ -690,3 +690,9 @@ Still open / lower priority:
   (buttons | side on top, fonts | center below); each group has its swatches
   centered above an effect row (label + expanding combo), Restore default
   spans both columns; page 760–1000 px wide.
+- 2026-12-30 (packaging): code moved into installable package `f2pe/`
+  (`core.py`, `gui.py`, `aes.py`); `pyproject.toml`/`MANIFEST.in` add console
+  scripts `f2pe` + `f2pe-gui` and `[gui]` extra; `tools/` keeps compatibility
+  shims; README rewritten with install, usage, repository contents and
+  limitations; screenshots tracked in `docs/screenshots/`. sdist/wheel verified
+  (no vendor binary, firmware container, raw captures or `work/`).

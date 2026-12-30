@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "f2pe-options"
+dynamic = ["version"]
+description = "Native Linux configuration, lighting and firmware tool for the Gamo2 FAUCETWO Portable controller"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["f2pe", "faucetwo", "gamers0", "hidraw", "linux", "controller"]
+classifiers = [
+    "Environment :: Console",
+    "Environment :: X11 Applications :: Qt",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Hardware",
+]
+
+[project.optional-dependencies]
+gui = ["PySide6>=6.4"]
+
+[project.scripts]
+f2pe = "f2pe.core:main"
+f2pe-gui = "f2pe.gui:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "f2pe.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["f2pe*"]

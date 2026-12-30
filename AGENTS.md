@@ -53,14 +53,20 @@ itself. See `docs/protocol.md` for the authoritative protocol specification.
 ## Layout
 
 ```
-F2PE-Options-V2.2.exe          Windows app (PE32+ x64, Qt5, statically linked hidapi)
-SS1010_SV1_V24_RC_20250124.skystar   firmware container (AES-ECB, 0x4B000 bytes)
+f2pe/                          installable package: core.py (CLI+library), gui.py, aes.py
+pyproject.toml                 packaging: console scripts f2pe / f2pe-gui, [gui] extra
+README.md                      user-facing install/usage/limitations
+f2pe-gui                       checkout launcher (system python3 + PySide6)
+F2PE-Options-V2.2.exe          Windows app (PE32+ x64, Qt5, statically linked hidapi) [ignored]
+SS1010_SV1_V24_RC_20250124.skystar   firmware container (AES-ECB, 0x4B000 bytes) [ignored]
 languagepack.xml               UI labels (EN/中文/JA)
-captures/                      USB captures + logs
+captures/                      action logs/timeline tracked; raw *.pcapng ignored
 docs/protocol.md               protocol spec (read this first)
-tools/                         analysis scripts (see docs §8)
-work/                          decrypted corpora, Ghidra project, dumps (*.out)
+docs/screenshots/              README screenshots
+tools/                         analysis scripts (see docs §8) + compatibility shims
+                               (f2pe.py, f2pe_gui.py, aes.py -> f2pe package)
 tools/ghidra_scripts/          Survey.java, Dump.java, RefsTo.java
+work/                          decrypted corpora, Ghidra project, dumps (*.out) [ignored]
 ```
 
 ## Key protocol facts (short form; full detail in docs/protocol.md)
@@ -180,8 +186,17 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
     [5] Debounce ms, [6] Steam Reverse Delay `1<<idx`, [7..8] Keyboard Hold
     Time BE u16, [9..10] Steam Hold Time BE u16, [11] Sensitivity 0..3,
     [12] KD Debounce idx+3 (Default/4ms/5ms), [13] Anti-accidental touch.
-- GUI BUILT: `tools/f2pe_gui.py` (PySide6, run with system `python3` or
-  `./f2pe-gui`; `.venv` has no PySide6). Layout: status bar → persistent Mode
+- Packaging (2026-12-30): code lives in installable package `f2pe/`
+  (`core.py`, `gui.py`, `aes.py`, console scripts `f2pe` / `f2pe-gui`,
+  optional extra `[gui]` = PySide6); `pyproject.toml` + `MANIFEST.in` added;
+  `tools/f2pe.py`, `tools/f2pe_gui.py`, `tools/aes.py` are compatibility
+  shims; `tools/offline_selftest.py` imports the package from repo root.
+  Tested wheel + sdist build (`python3 -m build --no-isolation`) and install
+  in a temp venv (CLI + GUI start offscreen); sdist excludes vendor binaries,
+  firmware, captures and `work/`. README rewritten with install/usage/
+  limitations; screenshots in `docs/screenshots/`.
+- GUI BUILT: `f2pe/gui.py` (shim `tools/f2pe_gui.py`; PySide6, run with
+  system `python3` or `./f2pe-gui`; `.venv` has no PySide6). Layout: status bar → persistent Mode
   selector bar → persistent Globe setup panel (two-column, applies to every
   mode) → 5 tabs (Keyboard & Mouse / Keyboard / Steam read-only / Light Setup /
   Firmware); worker thread, all

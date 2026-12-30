@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import f2pe  # noqa: E402
 
 LINE = re.compile(r'\[\s*\d+\]\s+t=\s*[\d.]+\s+(\S+)\s+op=0x([0-9a-f]+)\s+len=\s*(\d+)\s+([0-9a-f]+)')
