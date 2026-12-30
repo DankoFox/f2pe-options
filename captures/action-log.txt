@@ -1,0 +1,132 @@
+14:23:53  ISSUE: brightness keyboard commit produced no device write
+14:26:00  DISCOVERY: writes = continuous 64-byte interrupt-OUT stream on EP 0x02 (57K+ packets since app start, ~11ms interval)
+14:29:16  BATCH1 START (guide actions b,c)
+14:29:23  ACTION b: brightness 45 -> 100
+14:29:49  ACTION c: debounce 6 -> 13
+14:30:27  BATCH1 END (brightness=100 debounce=13)
+14:31:10  BATCH2 START (settings tab: combos, checkboxes, edit)
+14:31:14  ACTION 2.1: buttons-light effect -> Solid color
+14:31:21  ACTION 2.2: buttons-light effect -> Animation effects
+14:31:26  ACTION 2.3: fonts light -> Close
+14:31:32  ACTION 2.4: fonts light -> Open
+14:31:37  ACTION 2.5: side light -> Solid color
+14:31:42  ACTION 2.6: side light -> Gradient color breathing
+14:31:47  ACTION 2.7: center light -> Solid color
+14:31:52  ACTION 2.8: center light -> Breathing effect
+14:31:57  ACTION 2.9.1 : toggle checkbox (On) off
+14:32:01  ACTION 2.9.1 : toggle checkbox back on
+14:32:05  ACTION 2.9.2 : toggle checkbox (On) off
+14:32:09  ACTION 2.9.2 : toggle checkbox back on
+14:32:13  ACTION 2.9.3 : toggle checkbox (On) off
+14:32:17  ACTION 2.9.3 : toggle checkbox back on
+14:32:21  ACTION 2.10: edit '500' -> '250' (was '500')
+14:32:26  ACTION 2.10b: edit -> '500'
+14:32:31  BATCH2 END
+14:33:42  BATCH2B START (combos via real mouse clicks)
+14:34:02  ACTION: buttons-light effect -> 'Solid color'
+14:34:05    result: CLICKED but value='Animation effects' (wanted 'Solid color')
+14:34:10  ACTION: buttons-light effect -> 'Animation effects'
+14:34:12    result: OK 'Animation effects' -> 'Animation effects'
+14:34:17  ACTION: fonts light -> 'Close'
+14:34:19    result: OK 'Open' -> 'Close'
+14:34:24  ACTION: fonts light -> 'Open'
+14:34:27    result: CLICKED but value='Close' (wanted 'Open')
+14:34:32  ACTION: side light -> 'Solid color'
+14:34:34    result: CLICKED but value='Gradient color breathing effect' (wanted 'Solid color')
+14:34:39  ACTION: side light -> 'Gradient color breathing effect'
+14:34:41    result: OK 'Gradient color breathing effect' -> 'Gradient color breathing effect'
+14:34:47  ACTION: center light -> 'Solid color'
+14:34:49    result: CLICKED but value='Breathing effect' (wanted 'Solid color')
+14:34:54  ACTION: center light -> 'Breathing effect'
+14:34:56    result: OK 'Breathing effect' -> 'Breathing effect'
+14:35:01  ACTION: sensitivity -> '2'
+14:35:04    result: CLICKED but value='Default' (wanted '2')
+14:35:09  ACTION: sensitivity -> 'Default'
+14:35:11    result: OK 'Default' -> 'Default'
+14:35:16  ACTION: KD -> '5ms'
+14:35:19    result: CLICKED but value='4ms' (wanted '5ms')
+14:35:24  ACTION: KD -> '4ms'
+14:35:26    result: OK '4ms' -> '4ms'
+14:35:31  BATCH2B END
+14:36:37  BATCH2C START (combos via keyboard arrows)
+14:36:45  ACTION: buttons-light effect -> 'Solid color'
+14:36:48    result: KEYS SENT but value='Animation effects' (wanted Solid color, cur was 1 tgt 0)
+14:36:53  ACTION: buttons-light effect -> 'Animation effects'
+14:36:54    result: ALREADY at 'Animation effects'
+14:36:59  ACTION: fonts light -> 'Open'
+14:37:00    result: KEYS SENT but value='Close' (wanted Open, cur was 0 tgt 1)
+14:37:05  ACTION: fonts light -> 'Close'
+14:37:06    result: ALREADY at 'Close'
+14:37:11  ACTION: fonts light -> 'Open'
+14:37:12    result: KEYS SENT but value='Close' (wanted Open, cur was 0 tgt 1)
+14:37:17  ACTION: side light -> 'Solid color'
+14:37:19    result: KEYS SENT but value='Gradient color breathing effect' (wanted Solid color, cur was 3 tgt 0)
+14:37:24  ACTION: side light -> 'Gradient color breathing effect'
+14:37:25    result: ALREADY at 'Gradient color breathing effect'
+14:37:30  ACTION: center light -> 'Solid color'
+14:37:31    result: KEYS SENT but value='Breathing effect' (wanted Solid color, cur was 1 tgt 0)
+14:37:36  ACTION: center light -> 'Breathing effect'
+14:37:37    result: ALREADY at 'Breathing effect'
+14:37:42  ACTION: sensitivity -> '2'
+14:37:44    result: KEYS SENT but value='Default' (wanted 2, cur was 0 tgt 2)
+14:37:49  ACTION: sensitivity -> 'Default'
+14:37:49    result: ALREADY at 'Default'
+14:37:54  ACTION: KD -> '5ms'
+14:37:56    result: KEYS SENT but value='4ms' (wanted 5ms, cur was 1 tgt 2)
+14:38:01  ACTION: KD -> '4ms'
+14:38:01    result: ALREADY at '4ms'
+14:38:06  BATCH2C END
+14:39:25  BATCH2D START (combos via mouse wheel - full item sweep)
+14:39:29  ACTION: buttons-light -> 'Solid color'
+14:39:31    result: WHEELED but value='Animation effects' (wanted 'Solid color')
+14:39:36  ACTION: buttons-light -> 'Animation effects'
+14:39:36    result: ALREADY 'Animation effects'
+14:39:41  ACTION: fonts-light -> 'Open'
+14:39:42    result: WHEELED but value='Close' (wanted 'Open')
+14:39:47  ACTION: fonts-light -> 'Close'
+14:39:47    result: ALREADY 'Close'
+14:39:52  ACTION: side-light -> 'Solid color'
+14:39:53    result: WHEELED but value='Gradient color breathing effect' (wanted 'Solid color')
+14:39:58  ACTION: side-light -> 'Solid color breathing effect'
+14:40:00    result: WHEELED but value='Gradient color breathing effect' (wanted 'Solid color breathing effect')
+14:40:05  ACTION: side-light -> 'Gradient color'
+14:40:06    result: WHEELED but value='Gradient color breathing effect' (wanted 'Gradient color')
+14:40:11  ACTION: side-light -> 'Gradient color breathing effect'
+14:40:11    result: ALREADY 'Gradient color breathing effect'
+14:40:16  ACTION: center-light -> 'Solid color'
+14:40:18    result: WHEELED but value='Breathing effect' (wanted 'Solid color')
+14:40:23  ACTION: center-light -> 'Breathing effect'
+14:40:23    result: ALREADY 'Breathing effect'
+14:40:28  ACTION: sensitivity -> '1'
+14:40:29    result: WHEELED but value='Default' (wanted '1')
+14:40:34  ACTION: sensitivity -> '2'
+14:40:36    result: WHEELED but value='Default' (wanted '2')
+14:40:41  ACTION: sensitivity -> '3'
+14:40:42    result: WHEELED but value='Default' (wanted '3')
+14:40:47  ACTION: sensitivity -> 'Default'
+14:40:47    result: ALREADY 'Default'
+14:40:52  ACTION: KD -> '5ms'
+14:40:53    result: WHEELED but value='4ms' (wanted '5ms')
+14:40:58  ACTION: KD -> 'Default'
+14:41:00    result: WHEELED but value='4ms' (wanted 'Default')
+14:41:05  ACTION: KD -> '4ms'
+14:41:05    result: ALREADY '4ms'
+14:41:10  BATCH2D END
+14:43:12  ACTION: buttons-light -> 'Animation effects'
+14:43:12    result: ALREADY 'Animation effects'
+14:43:17  ACTION: fonts-light -> 'Open'
+14:43:20    result: FAIL wheel+popup: still 'Close'
+14:43:25  ACTION: fonts-light -> 'Close'
+14:43:25    result: ALREADY 'Close'
+14:43:30  ACTION: fonts-light -> 'Open'
+14:43:33    result: FAIL wheel+popup: still 'Close'
+14:43:38  ACTION: side-light -> 'Solid color'
+14:43:42    result: FAIL wheel+popup: still 'Gradient color breathing effect'
+14:43:47  ACTION: side-light -> 'Solid color breathing effect'
+14:43:50    result: FAIL wheel+popup: still 'Gradient color breathing effect'
+14:43:55  ACTION: side-light -> 'Gradient color'
+14:43:59    result: FAIL wheel+popup: still 'Gradient color breathing effect'
+14:44:04  ACTION: side-light -> 'Gradient color breathing effect'
+14:44:04    result: ALREADY 'Gradient color breathing effect'
+14:44:09  ACTION: center-light -> 'Solid color'
+14:44:12    result: FAIL wheel+popup: still 'Breathing effect'

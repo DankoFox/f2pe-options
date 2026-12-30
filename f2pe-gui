@@ -1,0 +1,3 @@
+#!/bin/sh
+# Launcher for the native F2PE GUI (needs system python3 with PySide6).
+exec python3 "$(dirname "$(readlink -f "$0")")/tools/f2pe_gui.py" "$@"

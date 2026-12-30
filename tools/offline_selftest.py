@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Offline validation of the payload helpers in tools/f2pe.py against the
+decrypted capture corpus (work/decrypted_config.txt).
+
+Every captured config frame must round-trip byte-for-byte through
+parse_state/build_state, parse_block/build_block and parse_lighting/
+build_lighting. No device access; exits non-zero on any mismatch.
+"""
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import f2pe  # noqa: E402
+
+LINE = re.compile(r'\[\s*\d+\]\s+t=\s*[\d.]+\s+(\S+)\s+op=0x([0-9a-f]+)\s+len=\s*(\d+)\s+([0-9a-f]+)')
+
+
+def main():
+    path = sys.argv[1] if len(sys.argv) > 1 else 'work/decrypted_config.txt'
+    counts = {}
+    bad = 0
+    for line in open(path):
+        m = LINE.search(line)
+        if not m:
+            continue
+        status, op, ln, hx = m.group(1), int(m.group(2), 16), int(m.group(3)), m.group(4)
+        if status != 'OK':
+            continue
+        fr = bytes.fromhex(hx[:128])
+        payload = fr[3:3 + (fr[0] - 2)]
+        kind = None
+        if op == 0x06 and len(payload) == 14:
+            kind = 'state'
+            ok = f2pe.build_state(f2pe.parse_state(payload)) == payload
+        elif op == 0x0d and len(payload) == 50:
+            kind = 'block'
+            t, A, C, B = f2pe.parse_block(payload)
+            ok = f2pe.build_block(t, A, C, B) == payload
+            if ok:
+                d = f2pe.parse_state(payload[:0]) if False else None
+        elif op == 0x11 and len(payload) == 49:
+            kind = 'lighting'
+            s, fl = f2pe.parse_lighting(payload)
+            ok = f2pe.build_lighting(s, fl) == payload
+        elif op == 0x17 and len(payload) == 4:
+            kind = 'lighting_mode'
+            ok = all(payload[i] < len(names) for i, (_, names) in enumerate(f2pe.EFFECT_NAMES))
+        elif op == 0x0c and len(payload) == 1:
+            kind = 'mode'
+            ok = payload[0] in (0, 1, 2, 3)
+        elif op == 0x0f and len(payload) == 1:
+            kind = 'restore'
+            ok = payload[0] in (0xff, 1, 2, 3)
+        elif op == 0x14 and len(payload) == 4:
+            kind = 'edit'
+            ok = payload[0] == 0 and payload[1] == 8
+        if kind is None:
+            continue
+        counts[kind] = counts.get(kind, 0) + 1
+        if not ok:
+            bad += 1
+            print('MISMATCH %s op=%#x payload=%s' % (kind, op, payload.hex()))
+
+    # live-verified state payload (see AGENTS.md) must match too
+    live = bytes.fromhex('00016408010d0800c800c8000301')
+    st = f2pe.parse_state(live)
+    if f2pe.build_state(st) != b'\x01' + live[1:]:
+        bad += 1
+        print('MISMATCH live state payload')
+    print('offline selftest:', ', '.join('%s=%d' % kv for kv in sorted(counts.items())),
+          '->', 'ALL OK' if bad == 0 else '%d BAD' % bad)
+    return 0 if bad == 0 else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

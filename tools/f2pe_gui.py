@@ -1,0 +1,1150 @@
+#!/usr/bin/env python3
+"""f2pe_gui - native Linux (PySide6/Qt6) configuration GUI for the Gamo2
+FAUCETWO Portable (F2PE), built on tools/f2pe.py.
+
+Protocol reference: docs/protocol.md. Only the vendor control hidraw node is
+ever opened (see AGENTS.md). All SETs are read-modify-write, echo firmware-
+owned bytes unchanged, and every change is written to the activity log at the
+bottom of the window.
+
+Run with the system Python (has PySide6):
+    python3 tools/f2pe_gui.py
+"""
+import colorsys
+import os
+import queue
+import sys
+import time
+
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtGui import QColor, QFont
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
+    QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
+    QTabWidget, QVBoxLayout, QWidget,
+)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import f2pe  # noqa: E402
+
+MODE_NAMES = ['eAcloud Layout', 'Keyboard & Mouse Layout', 'Keyboard Layout', 'Steam Layout']
+AXIS_NAMES = ['Mouse X-axis', 'Mouse Y-axis']
+# display names follow the original exe (BT-A.., FX-L/FX-R, START); the last
+# four of tab 2 are the knob-rotation actions: VOLR/VOLL = VOL-L CW/CCW,
+# VORR/VORL = VOL-R CW/CCW (buttons BtnOnlyKeyBoardmapVOLL/VOLR/VORR/VORL).
+BUTTONS_TAB1 = ['BT-A', 'BT-B', 'BT-C', 'BT-D', 'FX-L', 'FX-R', 'START']
+BUTTONS_TAB2 = ['BT-A', 'BT-B', 'BT-C', 'BT-D', 'FX-L', 'FX-R', 'START',
+                'VOL-L CW (VOLR)', 'VOL-L CCW (VOLL)',
+                'VOL-R CW (VORR)', 'VOL-R CCW (VORL)']
+
+KEY_TAB_HELP = (
+    'What this tab does: every controller button can send up to four keyboard keys at the '
+    'same time — the original app calls this "Map the keyboard value". Key 1 is the main '
+    'key; Keys 2–4 are extra keys pressed together with it (key combinations, like '
+    'Shift + 1). Values are USB HID keyboard usage codes in hex (0x07 = D, 0x09 = F, '
+    '0x28 = Enter, 0xE1 = L-Shift, 0xE6 = R-Alt …); the "Keys sent" column shows the '
+    'same codes by name. Edit a box, or click "Record…" to press a real key combination, '
+    'then click "Apply changes" to write the layout to the controller.'
+)
+KNOB_TAB_HELP = (
+    'In Keyboard & Mouse mode the two volume-knob side buttons (VOL-L / VOL-R) can act '
+    'as a mouse axis. Axis picks Mouse X-axis or Mouse Y-axis for each knob; Reverse '
+    'flips the direction of that axis.'
+)
+# Original exe Light Setup tab layout (geometry from FUN_140032530 setupUi):
+# k, group, text, button (x, y, w, h) and colour-bar (x, y, w) in group coords.
+LIGHT_BUTTONS = [
+    (12, 'buttons', 'VOL-L', (15, 30, 51, 23), (25, 55, 31)),
+    (6, 'buttons', 'START', (95, 30, 51, 23), (105, 55, 31)),
+    (13, 'buttons', 'VOL-R', (180, 30, 51, 23), (190, 55, 31)),
+    (0, 'buttons', 'BT-A', (15, 70, 51, 23), (25, 95, 31)),
+    (1, 'buttons', 'BT-B', (70, 70, 51, 23), (80, 95, 31)),
+    (2, 'buttons', 'BT-C', (125, 70, 51, 23), (135, 95, 31)),
+    (3, 'buttons', 'BT-D', (180, 70, 51, 23), (190, 95, 31)),
+    (4, 'buttons', 'FX-L', (40, 110, 51, 23), (50, 135, 31)),
+    (5, 'buttons', 'FX-R', (130, 110, 51, 23), (140, 135, 31)),
+    (7, 'fonts', 'All 8 lights', (10, 30, 221, 23), (15, 55, 211)),
+    (8, 'side', 'Left', (15, 30, 79, 23), (18, 55, 73)),
+    (9, 'side', 'Right', (135, 30, 81, 23), (138, 55, 73)),
+    (14, 'side', '\u2196', (15, 30, 46, 23), (20, 55, 36)),    # Left0  ↖
+    (15, 'side', '\u2199', (65, 30, 46, 23), (70, 55, 36)),    # Left1  ↙
+    (16, 'side', '\u2197', (135, 30, 46, 23), (140, 55, 36)),  # Right0 ↗
+    (17, 'side', '\u2198', (185, 30, 46, 23), (190, 55, 36)),  # Right1 ↘
+    (10, 'center', 'Center1', (15, 30, 71, 23), (20, 55, 61)),
+    (11, 'center', 'Center2', (90, 30, 71, 23), (95, 55, 61)),
+]
+LIGHT_GROUPS = [
+    ('buttons', 'Click to setup the Light of buttons', (10, 15, 586, 156)),
+    ('fonts', 'Click to setup the Light of Fonts:', (10, 180, 586, 76)),
+    ('side', 'Click to setup the Light of Side', (10, 265, 586, 76)),
+    ('center', 'Click to setup the Light of Center', (10, 350, 586, 76)),
+]
+
+# Qt key code -> USB HID keyboard usage (page 0x07), for the key recorder.
+QT_KEY_HID = {getattr(Qt.Key, 'Key_' + c): 0x04 + i for i, c in enumerate('ABCDEFGHIJKLMNOPQRSTUVWXYZ')}
+QT_KEY_HID.update({getattr(Qt.Key, 'Key_' + c): 0x1E + i for i, c in enumerate('123456789')})
+QT_KEY_HID.update({
+    Qt.Key.Key_0: 0x27, Qt.Key.Key_Return: 0x28, Qt.Key.Key_Enter: 0x58,
+    Qt.Key.Key_Escape: 0x29, Qt.Key.Key_Backspace: 0x2A, Qt.Key.Key_Tab: 0x2B,
+    Qt.Key.Key_Space: 0x2C, Qt.Key.Key_Minus: 0x2D, Qt.Key.Key_Equal: 0x2E,
+    Qt.Key.Key_BracketLeft: 0x2F, Qt.Key.Key_BracketRight: 0x30,
+    Qt.Key.Key_Backslash: 0x31, Qt.Key.Key_Semicolon: 0x33,
+    Qt.Key.Key_Apostrophe: 0x34, Qt.Key.Key_QuoteLeft: 0x35,
+    Qt.Key.Key_Comma: 0x36, Qt.Key.Key_Period: 0x37, Qt.Key.Key_Slash: 0x38,
+    Qt.Key.Key_CapsLock: 0x39, Qt.Key.Key_Insert: 0x49, Qt.Key.Key_Home: 0x4A,
+    Qt.Key.Key_PageUp: 0x4B, Qt.Key.Key_Delete: 0x4C, Qt.Key.Key_End: 0x4D,
+    Qt.Key.Key_PageDown: 0x4E, Qt.Key.Key_Right: 0x4F, Qt.Key.Key_Left: 0x50,
+    Qt.Key.Key_Down: 0x51, Qt.Key.Key_Up: 0x52,
+    Qt.Key.Key_Print: 0x46, Qt.Key.Key_ScrollLock: 0x47, Qt.Key.Key_Pause: 0x48,
+    Qt.Key.Key_NumLock: 0x53, Qt.Key.Key_QuoteDbl: 0x34, Qt.Key.Key_NumberSign: 0x32,
+    Qt.Key.Key_Less: 0x36, Qt.Key.Key_Greater: 0x37, Qt.Key.Key_Question: 0x38,
+    Qt.Key.Key_ParenLeft: 0x26, Qt.Key.Key_ParenRight: 0x27, Qt.Key.Key_Exclam: 0x1E,
+    Qt.Key.Key_At: 0x1F, Qt.Key.Key_Dollar: 0x21, Qt.Key.Key_Percent: 0x22,
+    Qt.Key.Key_AsciiCircum: 0x23, Qt.Key.Key_Ampersand: 0x24, Qt.Key.Key_Asterisk: 0x25,
+    Qt.Key.Key_Underscore: 0x2D, Qt.Key.Key_Plus: 0x2E, Qt.Key.Key_Bar: 0x31,
+    Qt.Key.Key_Colon: 0x33, Qt.Key.Key_AsciiTilde: 0x35,
+})
+for _i in range(12):
+    QT_KEY_HID[getattr(Qt.Key, 'Key_F%d' % (_i + 1))] = 0x3A + _i
+
+
+MOD_KEYS = {Qt.Key.Key_Control: 0xE0, Qt.Key.Key_Shift: 0xE1,
+            Qt.Key.Key_Alt: 0xE2, Qt.Key.Key_Meta: 0xE3}
+MOD_USAGES = (0xE0, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7)
+
+# Ordered list of keyboard key codes for the readable per-key picker.
+KEY_ORDER = (
+    [0x00]                                          # none
+    + list(range(0xE0, 0xE8))                       # modifiers
+    + list(range(0x04, 0x1E))                       # A..Z
+    + list(range(0x1E, 0x28))                       # 1..9, 0
+    + list(range(0x3A, 0x46))                       # F1..F12
+    + [0x28, 0x58, 0x29, 0x2A, 0x2B, 0x2C, 0x39,
+       0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38]
+    + [0x53, 0x54, 0x55, 0x56, 0x57]                # NumLock, Keypad / * - +
+    + [0x4F, 0x50, 0x51, 0x52,
+       0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E,
+       0x46, 0x47, 0x48]                            # arrows, Ins/Home/PgUp/Del/End/PgDn, Print/Scroll/Pause
+)
+
+
+def _key_choice_list():
+    out = []
+    for code in KEY_ORDER:
+        if code == 0:
+            out.append(('— none —', 0))
+        else:
+            nm = f2pe.key_name(code)
+            if nm.startswith('0x'):
+                continue  # skip codes we have no friendly name for
+            out.append((nm, code))
+    return out
+
+
+KEY_CHOICES = _key_choice_list()
+KEY_CODE_TO_INDEX = {code: i for i, (_nm, code) in enumerate(KEY_CHOICES)}
+
+
+class KeyCaptureDialog(QDialog):
+    """Record a key combination (up to 4 keys, modifiers included); accepted when
+    all keys are released — like the original app's 'press keys, release' recorder."""
+
+    def __init__(self, parent, title):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setModal(True)
+        self.codes = []
+        self._last = []
+        self._held = {}
+        self.setMinimumWidth(420)
+        lay = QVBoxLayout(self)
+        lb = QLabel('Press the key combination (up to 4 keys at the same time),\n'
+                    'then release all keys to confirm.  Esc = cancel.')
+        lb.setWordWrap(True)
+        lay.addWidget(lb)
+        self.lbl = QLabel('-')
+        self.lbl.setFont(QFont('monospace'))
+        self.lbl.setStyleSheet('font-size: 14pt; padding: 8px; border: 1px solid #888;')
+        lay.addWidget(self.lbl)
+        hint = QLabel('Modifier keys (Ctrl / Shift / Alt / Meta) count as keys too, '
+                      'just like in the original app.')
+        hint.setWordWrap(True)
+        hint.setStyleSheet('color: #888;')
+        lay.addWidget(hint)
+
+    def _show(self):
+        self.lbl.setText(' + '.join('%s (0x%02x)' % (f2pe.key_name(c), c)
+                                    for c in (self.codes or self._last)) or '-')
+
+    def _update_codes(self):
+        vals = list(self._held.values())
+        mods = sorted(v for v in vals if v in MOD_USAGES)
+        keys = [v for v in vals if v not in MOD_USAGES]
+        self.codes = (mods + keys)[:4]
+        self._show()
+
+    def keyPressEvent(self, ev):
+        if ev.key() == Qt.Key.Key_Escape:
+            self.reject()
+            return
+        h = QT_KEY_HID.get(ev.key())
+        if h is None:
+            h = MOD_KEYS.get(ev.key())
+        if h is not None:
+            self._held[ev.key()] = h
+            self._update_codes()
+            if self.codes:
+                self._last = list(self.codes)
+
+    def keyReleaseEvent(self, ev):
+        if ev.isAutoRepeat():
+            return
+        self._held.pop(ev.key(), None)
+        self._update_codes()
+        if not self._held and self._last:
+            self.codes = list(self._last)
+            self.accept()
+
+
+# ------------------------------------------------------------------ worker
+class DeviceWorker(QThread):
+    done = Signal(int, object)
+    failed = Signal(int, str)
+    progress = Signal(int, int, str)
+
+    def __init__(self):
+        super().__init__()
+        self.q = queue.Queue()
+        self.dev = None
+        self.version = None
+        self._next = 1
+        self._cur = None
+        self._cbs = {}
+        self._fw_cache = {}
+
+    def submit(self, name, cb, *args, **kw):
+        rid = self._next
+        self._next += 1
+        self.q.put((rid, name, args, kw))
+        self._cbs[rid] = cb
+        return rid
+
+    def shutdown(self):
+        self.q.put(None)
+
+    def close_device(self):
+        if self.dev is not None:
+            try:
+                self.dev.close()
+            except Exception:
+                pass
+            self.dev = None
+
+    def _open(self):
+        path = f2pe.find_vendor_hidraw()
+        if not path:
+            raise RuntimeError('F2PE vendor control hidraw node not found '
+                               '(is the controller plugged in?)')
+        try:
+            dev = f2pe.Device(path)
+        except PermissionError:
+            raise RuntimeError('permission denied on %s (install udev/99-f2pe.rules '
+                               'or run as root)' % path)
+        try:
+            ver = dev.handshake()
+        except Exception:
+            dev.close()
+            raise
+        self.dev = dev
+        self.version = ver
+        return dev
+
+    def _read_all(self):
+        dev = self.dev
+        out = {'path': dev.path, 'version': self.version}
+        out['state'] = dev.get(0x06, b'\x00')
+        out['b0b'] = dev.get(0x0b, b'\x00')
+        out['blocks'] = {
+            1: dev.get(0x0e, b'\x01'),
+            2: dev.get(0x0e, b'\x02'),
+            3: dev.get(0x0e, b'\x03'),
+        }
+        out['lighting'] = [dev.get(0x12, bytes([s])) for s in range(5)]
+        out['lighting_mode'] = dev.get(0x16, b'')
+        out['v15'] = dev.get(0x15, b'')
+        out['v18'] = dev.get(0x18, b'')
+        return out
+
+    def _reconnect(self, timeout=15.0):
+        self.close_device()
+        end = time.time() + timeout
+        last = None
+        while time.time() < end:
+            path = f2pe.find_vendor_hidraw()
+            if path:
+                try:
+                    dev = f2pe.Device(path)
+                    try:
+                        ver = dev.handshake()
+                    except Exception:
+                        dev.close()
+                        raise
+                    self.dev = dev
+                    self.version = ver
+                    return True
+                except Exception as e:  # noqa
+                    last = e
+            time.sleep(0.4)
+        self.dev = None
+        return False
+
+    # -- operations (executed in the worker thread)
+
+    def op_read_all(self):
+        if self.dev is None:
+            self._open()
+        return self._read_all()
+
+    def op_set_state(self, d):
+        payload = f2pe.build_state(d)
+        self.dev.set(0x06, payload)
+        return {'sent': payload, 'state': self.dev.get(0x06, b'\x00')}
+
+    def op_set_lighting(self, sub, floats):
+        payload = f2pe.build_lighting(sub, floats)
+        self.dev.set(0x11, payload)
+        return {'sent': payload, 'sub': sub, 'table': self.dev.get(0x12, bytes([sub]))}
+
+    def op_set_lighting_mode(self, b4):
+        payload = bytes(b4)
+        self.dev.set(0x17, payload)
+        return {'sent': payload, 'mode': self.dev.get(0x16, b'')}
+
+    def op_set_block(self, tab, A, C, B):
+        payload = f2pe.build_block(tab, A, C, B)
+        self.dev.set(0x0d, payload)
+        return {'sent': payload, 'tab': tab, 'block': self.dev.get(0x0e, bytes([tab]))}
+
+    def op_restore(self, val):
+        self.dev.set(0x0f, bytes([val]))
+        # the reference app re-handshakes after a restore-defaults command
+        self.version = self.dev.handshake()
+        return self._read_all()
+
+    def op_set_mode(self, val):
+        self.dev.set(0x0c, bytes([val]))
+        ok = self._reconnect()
+        if not ok:
+            return {'reconnected': False, 'mode': val}
+        out = self._read_all()
+        out['reconnected'] = True
+        out['mode'] = val
+        return out
+
+    def op_firmware_info(self, path):
+        st = os.stat(path)
+        key = (os.path.abspath(path), st.st_mtime_ns, st.st_size)
+        hit = self._fw_cache.get(key)
+        if hit is not None:
+            return hit
+        info, img = f2pe.load_firmware(path)
+        frames = list(f2pe.flash_frames(img))
+        sample = [f[:22].hex() for _, f in frames[:2] + frames[-2:]]
+        res = {'info': info, 'len': len(img), 'frames': len(frames),
+               'checksum': sum(img) & 0xff, 'sample': sample}
+        self._fw_cache[key] = res
+        return res
+
+    def op_flash(self, path, force):
+        info, img = f2pe.load_firmware(path)
+        frames = list(f2pe.flash_frames(img))
+        total = len(frames)
+        if self.version == info.get('Version') and not force:
+            raise RuntimeError('device already runs %s (reflash not confirmed)' % self.version)
+        for i, (kind, f) in enumerate(frames):
+            self.dev.set(0x04, f[3:f[0] + 1])
+            if i % 25 == 0 or i == total - 1:
+                self.progress.emit(i + 1, total, kind)
+        self.close_device()
+        ok = self._reconnect(timeout=25.0)
+        if not ok:
+            return {'reconnected': False}
+        out = self._read_all()
+        out['reconnected'] = True
+        return out
+
+    def run(self):
+        try:
+            while True:
+                item = self.q.get()
+                if item is None:
+                    break
+                rid, name, args, kw = item
+                self._cur = rid
+                try:
+                    res = getattr(self, 'op_' + name)(*args, **kw)
+                except Exception as e:  # noqa
+                    self.failed.emit(rid, str(e) or e.__class__.__name__)
+                else:
+                    self.done.emit(rid, res)
+        finally:
+            self.close_device()
+
+
+# ------------------------------------------------------------------ widgets
+class SwatchButton(QPushButton):
+    """Original-exe style: a named button; the small bar under it shows the colour."""
+
+    def __init__(self, idx, name):
+        super().__init__(name)
+        self.idx = idx
+        self.bar = None
+        self.setToolTip('Light: %s (swatch k=%d)' % (name, idx))
+        f = QFont()
+        f.setPointSize(8)
+        self.setFont(f)
+
+    def set_hsv(self, h, s, v):
+        h = max(0.0, min(360.0, float(h)))
+        s = max(0.0, min(1.0, float(s)))
+        v = max(0.0, min(1.0, float(v) if v == v else 0.0))
+        c = QColor.fromHsvF(max(0.0, min(1.0, (h + 1.0) / 360.0)), s, v)
+        if not c.isValid():
+            c = QColor(0, 0, 0)
+        if self.bar is not None:
+            self.bar.setStyleSheet('background-color: rgb(%d, %d, %d); '
+                                   'border: 1px solid #333;' % (c.red(), c.green(), c.blue()))
+        self.setToolTip('%s: HSV(%.0f° %.2f %.2f)  #%02x%02x%02x'
+                        % (f2pe.SWATCH_NAMES[self.idx], h, s, v, c.red(), c.green(), c.blue()))
+
+
+# ------------------------------------------------------------------ main window
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle('F2PE Options — FAUCETWO Portable (Linux native)')
+        self.resize(980, 820)
+        self.state = None
+        self.blocks = {}
+        self.lighting = []          # list of 5 lists of 12 floats
+        self.lighting_mode = None   # bytes(4)
+        self.version = None
+        self.loading = False
+        self.pending_state = False
+        self.flashing = False
+        self.worker = DeviceWorker()
+        self.worker.done.connect(self._on_done)
+        self.worker.failed.connect(self._on_failed)
+        self.worker.progress.connect(self._on_flash_progress)
+        self.worker.start()
+
+        self._build_ui()
+        self._schedule_read_all()
+
+    # ---------- UI construction
+    def _build_ui(self):
+        central = QWidget()
+        v = QVBoxLayout(central)
+
+        top = QHBoxLayout()
+        self.status = QLabel('Connecting…')
+        self.status.setStyleSheet('font-weight: bold;')
+        top.addWidget(self.status, 1)
+        self.btn_read = QPushButton('Read all')
+        self.btn_read.clicked.connect(self._schedule_read_all)
+        top.addWidget(self.btn_read)
+        v.addLayout(top)
+
+        self.tabs = QTabWidget()
+        v.addWidget(self.tabs, 1)
+        self._build_tab_globe()
+        self._build_tab_layout(1)
+        self._build_tab_layout(2)
+        self._build_tab_steam()
+        self._build_tab_light()
+        self._build_tab_firmware()
+
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumBlockCount(400)
+        self.log.setFixedHeight(130)
+        self.log.setPlaceholderText('Activity log')
+        v.addWidget(self.log)
+
+        self.setCentralWidget(central)
+
+    def _build_tab_globe(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+
+        g1 = QGroupBox('Globe setup (opcode 0x06)')
+        grid = QGridLayout(g1)
+        self.cb_bulbs = QCheckBox('Bulbs Effect')
+        self.sp_bright = QSpinBox(); self.sp_bright.setRange(0, 100)
+        self.cb_hid = QCheckBox('HID Support')
+        self.sp_deb = QSpinBox(); self.sp_deb.setRange(0, 30); self.sp_deb.setSuffix(' ms')
+        self.cb_anti = QCheckBox('FX-R+FX-L+START Anti-accidental touch')
+        self.cb_rev = QComboBox(); self.cb_rev.addItems(['%d ms' % x for x in f2pe.REVERSE_DELAY_MS])
+        self.cb_sens = QComboBox(); self.cb_sens.addItems(f2pe.SENSITIVITY_NAMES)
+        self.cb_kd = QComboBox(); self.cb_kd.addItems(f2pe.KB_DEBOUNCE_NAMES)
+        self.sp_hold = QSpinBox(); self.sp_hold.setRange(0, 65535); self.sp_hold.setSuffix(' ms')
+        rows = [
+            (self.cb_bulbs, 'Bulbs Effect', 'Flash the bulbs when a key is pressed'),
+            (self.sp_bright, 'Brightness', '0–100'),
+            (self.cb_hid, 'HID Support', 'HID support for Spixxtxxls'),
+            (self.sp_deb, 'Debounce Time', 'Key debounce time in ms'),
+            (self.cb_rev, 'Reverse Delay', 'K&M reverse delay'),
+            (self.cb_kd, 'Keyboard Debounce (KD)', 'Keyboard debounce'),
+            (self.cb_sens, 'Sensitivity', 'Sensitivity'),
+            (self.sp_hold, 'Keyboard Hold Time', 'Keyboard hold time in ms'),
+            (self.cb_anti, 'Anti-accidental touch', 'FX-R+FX-L+START anti-accidental touch'),
+        ]
+        for r, (wd, label, tip) in enumerate(rows):
+            wd.setToolTip(tip)
+            grid.addWidget(QLabel(label + ':'), r, 0)
+            grid.addWidget(wd, r, 1)
+        lay.addWidget(g1)
+
+        g2 = QGroupBox('Layout mode (opcode 0x0c — switching reboots the controller)')
+        h = QHBoxLayout(g2)
+        self.cb_mode = QComboBox(); self.cb_mode.addItems(MODE_NAMES)
+        self.btn_mode = QPushButton('Click to SWITCH')
+        self.btn_mode.clicked.connect(self._on_mode_clicked)
+        h.addWidget(self.cb_mode)
+        h.addWidget(self.btn_mode)
+        h.addStretch(1)
+        lay.addWidget(g2)
+
+        g3 = QGroupBox('Other device blocks (read-only)')
+        gl = QGridLayout(g3)
+        self.lbl_0b = QLabel('-'); self.lbl_15 = QLabel('-'); self.lbl_18 = QLabel('-')
+        gl.addWidget(QLabel('0x0b:'), 0, 0); gl.addWidget(self.lbl_0b, 0, 1)
+        gl.addWidget(QLabel('0x15 (edit field):'), 1, 0); gl.addWidget(self.lbl_15, 1, 1)
+        gl.addWidget(QLabel('0x18:'), 2, 0); gl.addWidget(self.lbl_18, 2, 1)
+        lay.addWidget(g3)
+        lay.addStretch(1)
+
+        for wd, sig in [(self.cb_bulbs, 'stateChanged'), (self.cb_hid, 'stateChanged'),
+                        (self.cb_anti, 'stateChanged'), (self.sp_bright, 'valueChanged'),
+                        (self.sp_deb, 'valueChanged'), (self.sp_hold, 'valueChanged'),
+                        (self.cb_rev, 'currentIndexChanged'), (self.cb_sens, 'currentIndexChanged'),
+                        (self.cb_kd, 'currentIndexChanged')]:
+            getattr(wd, sig).connect(self._on_state_edit)
+
+        self.tabs.addTab(w, 'Globe setup')
+
+    def _build_tab_layout(self, tab):
+        """Keyboard & Mouse (tab 1) or Keyboard-only (tab 2) layout editor."""
+        w = QWidget()
+        outer = QVBoxLayout(w)
+        scroll = QScrollArea(); scroll.setWidgetResizable(True)
+        inner = QWidget(); lay = QVBoxLayout(inner)
+        names = BUTTONS_TAB1 if tab == 1 else BUTTONS_TAB2
+        title = 'Keyboard & Mouse layout (0x0e/0x0d tab 1)' if tab == 1 \
+            else 'Keyboard layout (0x0e/0x0d tab 2)'
+        help_lbl = QLabel(KEY_TAB_HELP + ('' if tab == 1 else
+            '\n\nThe last four rows map the rotation actions of the VOL-L and VOL-R knobs '
+            '(clockwise / counter-clockwise) in Keyboard-only mode.'))
+        help_lbl.setWordWrap(True)
+        help_lbl.setStyleSheet('color: #ccc; background: #2b2b2b; padding: 6px;')
+        lay.addWidget(help_lbl)
+        g = QGroupBox(title + ' — key mapping (each slot is a key; up to 4 held together)')
+        grid = QGridLayout(g)
+        for c, h in enumerate(['Controller button', 'Key 1 (main)', 'Key 2', 'Key 3',
+                               'Key 4', '']):
+            grid.addWidget(QLabel('<b>%s</b>' % h), 0, c)
+        spins = []
+        for i, nm in enumerate(names):
+            row = []
+            grid.addWidget(QLabel('<b>%s</b>' % nm), i + 1, 0)
+            for k in range(4):
+                cb = QComboBox()
+                for label, code in KEY_CHOICES:
+                    cb.addItem(label, code)
+                cb.setToolTip('%s — key %d' % (nm, k + 1))
+                grid.addWidget(cb, i + 1, 1 + k)
+                row.append(cb)
+            b_rec = QPushButton('Record…')
+            b_rec.setToolTip('Press a real key combination to fill this row')
+            b_rec.clicked.connect(lambda _c=False, r=i, nm=nm, row=row:
+                                  self._record_row(r, nm, row))
+            grid.addWidget(b_rec, i + 1, 5)
+            spins.append(row)
+        lay.addWidget(g)
+        self.layout_widgets = getattr(self, 'layout_widgets', {})
+        knobs = None
+        if tab == 1:
+            kg = QGroupBox('VOL-L / VOL-R knobs (acted as a mouse axis in this mode)')
+            kh = QGridLayout(kg)
+            self.kb_axis_l = QComboBox(); self.kb_axis_l.addItems(AXIS_NAMES)
+            self.kb_axis_r = QComboBox(); self.kb_axis_r.addItems(AXIS_NAMES)
+            self.kb_rev_l = QCheckBox('Reverse (VOL-L)')
+            self.kb_rev_r = QCheckBox('Reverse (VOL-R)')
+            kh.addWidget(QLabel('VOL-L axis:'), 0, 0); kh.addWidget(self.kb_axis_l, 0, 1)
+            kh.addWidget(self.kb_rev_l, 0, 2)
+            kh.addWidget(QLabel('VOL-R axis:'), 1, 0); kh.addWidget(self.kb_axis_r, 1, 1)
+            kh.addWidget(self.kb_rev_r, 1, 2)
+            note = QLabel(KNOB_TAB_HELP)
+            note.setWordWrap(True); note.setStyleSheet('color: #aaa;')
+            kh.addWidget(note, 2, 0, 1, 3)
+            lay.addWidget(kg)
+            knobs = (self.kb_axis_l, self.kb_rev_l, self.kb_axis_r, self.kb_rev_r)
+        self.lbl_fwown = QLabel('-')
+        self.lbl_fwown.setWordWrap(True)
+        self.lbl_fwown.setStyleSheet('color: #888; font-family: monospace;')
+        lay.addWidget(QLabel('Firmware-owned bytes (A[11..15]) and token — echoed back unchanged:'))
+        lay.addWidget(self.lbl_fwown)
+
+        btn_row = QHBoxLayout()
+        b_apply = QPushButton('Apply changes')
+        b_apply.clicked.connect(lambda: self._apply_block(tab))
+        b_def = QPushButton('Restore defaults for this tab')
+        b_def.clicked.connect(lambda: self._restore_clicked(tab))
+        btn_row.addWidget(b_apply); btn_row.addWidget(b_def); btn_row.addStretch(1)
+        lay.addLayout(btn_row)
+        lay.addStretch(1)
+        scroll.setWidget(inner)
+        outer.addWidget(scroll)
+        self.layout_widgets[tab] = {'spins': spins, 'knobs': knobs,
+                                    'fwown': self.lbl_fwown}
+        self.tabs.addTab(w, 'Keyboard && Mouse' if tab == 1 else 'Keyboard')
+
+    def _key_code(self, cb):
+        return cb.currentData()
+
+    def _set_key_code(self, cb, code):
+        idx = KEY_CODE_TO_INDEX.get(code & 0xff)
+        if idx is None:
+            # Unknown code (no friendly name): keep the picker but append it so the
+            # value is still shown/editable rather than silently dropped.
+            if cb.findData(code) < 0:
+                cb.addItem(f2pe.key_name(code), code)
+            idx = cb.findData(code)
+        cb.setCurrentIndex(idx)
+
+    def _record_row(self, row, nm, rowspins):
+        dlg = KeyCaptureDialog(self, 'Record key combination — %s' % nm)
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.codes:
+            return
+        codes = list(dlg.codes) + [0] * (4 - len(dlg.codes))
+        for cb, c in zip(rowspins, codes):
+            self._set_key_code(cb, c)
+        self.log_line('recorded %s: %s (not sent — click Apply changes)'
+                      % (nm, ', '.join(f2pe.key_name(c) for c in codes)))
+
+    def _build_tab_steam(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        g = QGroupBox('Steam layout (0x0e 03) — read-only reference')
+        gl = QVBoxLayout(g)
+        self.lbl_steam = QLabel('-')
+        self.lbl_steam.setFont(QFont('monospace'))
+        self.lbl_steam.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        gl.addWidget(self.lbl_steam)
+        note = QLabel('Editing the Steam tab is not enabled: the 0x0d SET layout for tab 3 '
+                      'was never captured, and the combo item names for the PS4 buttons are '
+                      'not extracted from the app yet (docs/protocol.md §4c, §9).')
+        note.setWordWrap(True); note.setStyleSheet('color: #888;')
+        gl.addWidget(note)
+        lay.addWidget(g)
+        lay.addStretch(1)
+        self.tabs.addTab(w, 'Steam')
+
+    def _build_tab_light(self):
+        """Light Setup tab mirroring the original exe form geometry (FUN_140032530)."""
+        page = QWidget()
+        page.setFixedSize(600, 575)
+        groups = {}
+        for key, title, geom in LIGHT_GROUPS:
+            g = QGroupBox(title, page)
+            g.setGeometry(*geom)
+            groups[key] = g
+
+        # swatch buttons + colour bars, at the original positions
+        self.swatches = [None] * 18
+        self.swatch_bars = {}
+        for k, grp, text, (bx, by, bw, bh), (lx, ly, lw) in LIGHT_BUTTONS:
+            g = groups[grp]
+            b = SwatchButton(k, text)
+            b.setParent(g)
+            b.setGeometry(bx, by, bw, bh)
+            b.clicked.connect(lambda _c=False, idx=k: self._on_swatch_clicked(idx))
+            bar = QLabel(g)
+            bar.setGeometry(lx, ly, lw, 10)
+            bar.setStyleSheet('background-color: rgb(0, 0, 0); border: 1px solid #333;')
+            bar.setToolTip(f2pe.SWATCH_NAMES[k])
+            b.bar = bar
+            b.show(); bar.show()
+            self.swatches[k] = b
+            self.swatch_bars[k] = bar
+
+        # effect combos; self.light_combos order = 0x16 byte order:
+        # 0 fonts, 1 buttons/START, 2 side, 3 center
+        combo_specs = [
+            ('fonts', 'Light of fonts effect:'),
+            ('buttons', 'Light of START button effect:'),
+            ('side', 'Light of side effect:'),
+            ('center', 'Light of center effect:'),
+        ]
+        self.light_combos = []
+        for idx, (key, text) in enumerate(combo_specs):
+            g = groups[key]
+            lb = QLabel(text, g)
+            lb.setGeometry(270, 17, 306, 16)
+            cb = QComboBox(g)
+            cb.setGeometry(270, 35, 266, 22)
+            cb.addItems(f2pe.EFFECT_NAMES[idx][1])
+            cb.currentIndexChanged.connect(self._on_light_mode_edit)
+            lb.show(); cb.show()
+            self.light_combos.append(cb)
+
+        # side-light buttons shown per side colour mode: Left/Right (k8/k9) for
+        # solid modes (0,1); Left0/Left1/Right0/Right1 (k14..k17) for gradient (2,3).
+        self.side_solid_widgets = [self.swatches[8], self.swatch_bars[8],
+                                   self.swatches[9], self.swatch_bars[9]]
+        self.side_grad_widgets = [self.swatches[k] for k in (14, 15, 16, 17)] + \
+                                 [self.swatch_bars[k] for k in (14, 15, 16, 17)]
+        # Hide the gradient-direction set until we know the side mode (defaults to solid).
+        self._update_side_widgets(0)
+
+        self.btn_rgb_default = QPushButton('Restore default', page)
+        self.btn_rgb_default.setGeometry(391, 538, 205, 23)
+        self.btn_rgb_default.clicked.connect(lambda: self._restore_clicked(0xff))
+        self.btn_rgb_default.show()
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(False)
+        scroll.setWidget(page)
+        w = QWidget()
+        outer = QVBoxLayout(w)
+        outer.addWidget(scroll)
+        self.tabs.addTab(w, 'Light Setup')
+
+    def _build_tab_firmware(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        g = QGroupBox('Firmware update (.skystar container or raw .bin)')
+        gl = QGridLayout(g)
+        self.ed_fw = QLineEdit()
+        b_browse = QPushButton('Browse…'); b_browse.clicked.connect(self._browse_fw)
+        b_info = QPushButton('Preview (dry-run)'); b_info.clicked.connect(self._fw_preview)
+        gl.addWidget(QLabel('File:'), 0, 0); gl.addWidget(self.ed_fw, 0, 1); gl.addWidget(b_browse, 0, 2)
+        gl.addWidget(b_info, 1, 2)
+        self.lbl_fw = QLabel('No file loaded. Flashing is only possible with explicit '
+                             'confirmation and is refused when the device already runs the '
+                             'same version unless you confirm a reflash.')
+        self.lbl_fw.setWordWrap(True)
+        gl.addWidget(self.lbl_fw, 1, 0, 1, 2)
+        lay.addWidget(g)
+
+        g2 = QGroupBox('Flash')
+        h = QVBoxLayout(g2)
+        self.fw_progress = QProgressBar(); self.fw_progress.setRange(0, 100); self.fw_progress.setValue(0)
+        self.btn_flash = QPushButton('Flash firmware…')
+        self.btn_flash.clicked.connect(self._on_flash_clicked)
+        self.lbl_flash_stage = QLabel('-')
+        h.addWidget(self.fw_progress); h.addWidget(self.lbl_flash_stage); h.addWidget(self.btn_flash)
+        lay.addWidget(g2)
+        lay.addStretch(1)
+        self.tabs.addTab(w, 'Firmware')
+
+    # ---------- worker plumbing
+    def _submit(self, name, *args, cb=None, **kw):
+        self.worker.submit(name, cb, *args, **kw)
+
+    def _on_done(self, rid, res):
+        cb = self.worker._cbs.pop(rid, None)
+        if cb:
+            cb(res)
+
+    def _on_failed(self, rid, msg):
+        cb = self.worker._cbs.pop(rid, None)
+        self.log_line('ERROR: ' + msg)
+        if self.flashing:
+            self._flash_finished(False, msg)
+        QMessageBox.warning(self, 'F2PE', msg)
+        if cb is None and self.state is None:
+            self.status.setText('Not connected — ' + msg)
+
+    def log_line(self, text):
+        self.log.appendPlainText(time.strftime('%H:%M:%S ') + text)
+
+    # ---------- read / populate
+    def _schedule_read_all(self):
+        self.status.setText('Reading device…')
+        self._submit('read_all', cb=self._on_bundle)
+
+    def _on_bundle(self, b):
+        if not isinstance(b, dict):
+            return
+        self.version = b.get('version')
+        self.status.setText('Connected: %s   %s   (%s)' % (self.version, b.get('path'), 'eAcloud vendor channel'))
+        self._populate_state(b['state'])
+        self._populate_blocks(b['blocks'])
+        self._populate_lighting(b['lighting'])
+        self._populate_light_mode(b['lighting_mode'])
+        self.lbl_0b.setText(b['b0b'].hex() or '-')
+        self.lbl_15.setText(b['v15'].hex() or '-')
+        self.lbl_18.setText(b['v18'].hex() or '-')
+        self.log_line('read all: version=%s state=%s' % (self.version, b['state'].hex()))
+        if b.get('reconnected') is False:
+            self.status.setText('Device did not re-enumerate yet — press "Read all" to retry')
+        elif b.get('mode') is not None:
+            self.log_line('mode switch requested -> %d (reconnected=%s)' % (b['mode'], b.get('reconnected')))
+
+    def _populate_state(self, raw):
+        st = f2pe.parse_state(raw)
+        if st is None:
+            return
+        self.loading = True
+        try:
+            self.state = st
+            self.cb_bulbs.setChecked(bool(st['bulbs']))
+            self.sp_bright.setValue(st['brightness'])
+            self.cb_hid.setChecked(bool(st['hid_support']))
+            self.sp_deb.setValue(st['debounce'])
+            self.cb_rev.setCurrentIndex(st['reverse_delay'])
+            self.cb_sens.setCurrentIndex(min(st['sensitivity'], self.cb_sens.count() - 1))
+            self.cb_kd.setCurrentIndex(st['kb_debounce'])
+            self.sp_hold.setValue(st['keyboard_hold'])
+            self.cb_anti.setChecked(bool(st['anti_touch']))
+        finally:
+            self.loading = False
+
+    def _state_from_widgets(self):
+        return {
+            'bulbs': 1 if self.cb_bulbs.isChecked() else 0,
+            'brightness': self.sp_bright.value(),
+            'reverse_delay': self.cb_rev.currentIndex(),
+            'hid_support': 1 if self.cb_hid.isChecked() else 0,
+            'debounce': self.sp_deb.value(),
+            'steam_reverse_delay': self.state['steam_reverse_delay'] if self.state else 0,
+            'keyboard_hold': self.sp_hold.value(),
+            'steam_hold': self.state['steam_hold'] if self.state else 200,
+            'sensitivity': self.cb_sens.currentIndex(),
+            'kb_debounce': self.cb_kd.currentIndex(),
+            'anti_touch': 1 if self.cb_anti.isChecked() else 0,
+        }
+
+    def _on_state_edit(self, *_):
+        if self.loading or self.state is None:
+            return
+        d = self._state_from_widgets()
+        if all(d[k] == self.state[k] for k in d):
+            return
+        self._submit('set_state', d, cb=self._on_state_set)
+
+    def _on_state_set(self, res):
+        self.log_line('0x06 SET %s -> ack, readback %s' % (res['sent'].hex(), res['state'].hex()))
+        self._populate_state(res['state'])
+
+    def _populate_blocks(self, blocks):
+        self.blocks = {}
+        for tab in (1, 2, 3):
+            raw = blocks.get(tab)
+            if raw:
+                try:
+                    self.blocks[tab] = f2pe.parse_block(raw)
+                except Exception as e:  # noqa
+                    self.log_line('block %d parse error: %s' % (tab, e))
+        for tab in (1, 2):
+            wd = self.layout_widgets[tab]
+            if tab not in self.blocks:
+                continue
+            t, A, C, B = self.blocks[tab]
+            names = BUTTONS_TAB1 if tab == 1 else BUTTONS_TAB2
+            self.loading = True
+            try:
+                for i in range(len(names)):
+                    rowspins = wd['spins'][i]
+                    codes = [A[i], C[3 * i], C[3 * i + 1], C[3 * i + 2] if 3 * i + 2 < len(C) else (B or 0)]
+                    if tab == 2 and 3 * i + 2 >= len(C):
+                        codes[3] = B or 0
+                    for cb, code in zip(rowspins, codes):
+                        self._set_key_code(cb, code)
+                if tab == 1 and wd['knobs']:
+                    axl, revl, axr, revr = wd['knobs']
+                    axl.setCurrentIndex(A[7] & 1)
+                    revl.setChecked(bool(A[8] & 1))
+                    axr.setCurrentIndex(A[9] & 1)
+                    revr.setChecked(bool(A[10] & 1))
+                tail = 'A[11..15]=%s  token(C[21..31]+B)=%s' % (
+                    A[11:16].hex(), (C[21:32] + bytes([B or 0])).hex() if C else '-')
+                wd['fwown'].setText(tail)
+            finally:
+                self.loading = False
+        raw3 = blocks.get(3)
+        if raw3:
+            self._populate_steam(raw3)
+
+    def _populate_steam(self, raw):
+        try:
+            t, A, C, B = f2pe.parse_block(raw)
+        except Exception:
+            self.lbl_steam.setText('unparseable: ' + raw.hex())
+            return
+        lines = ['raw: ' + raw.hex(), '']
+        names = ['PS4 A', 'PS4 B', 'PS4 C', 'PS4 D', 'PS4 FX_L', 'PS4 FX_R', 'PS4 Start']
+        for i, nm in enumerate(names):
+            lines.append('%-11s action index %3d (0x%02x)' % (nm + ':', A[i], A[i]))
+        lines.append('')
+        for side, base in (('Left', 7), ('Right', 11)):
+            mode = A[base]
+            rev = A[base + 1]
+            o1, o2 = A[base + 2], A[base + 3]
+            lines.append('%s knob: mode=%s reverse=%d out1=0x%02x out2=0x%02x' %
+                         (side, 'digital' if mode else 'analog', rev, o1, o2))
+            if not mode:
+                lines.append('           analog indices: %d, %d (raw = idx + 0x1e)' % (o1 - 0x1e, o2 - 0x1e))
+            else:
+                lines.append('           digital CCW/CW combo indexes: %d, %d' % (o1, o2))
+        lines.append('A3[15] (unused): 0x%02x' % A[15])
+        self.lbl_steam.setText('\n'.join(lines))
+
+    def _apply_block(self, tab):
+        if self.state is None or tab not in self.blocks:
+            return
+        t, A_old, C_old, B_old = self.blocks[tab]
+        wd = self.layout_widgets[tab]
+        names = BUTTONS_TAB1 if tab == 1 else BUTTONS_TAB2
+        A = bytearray(A_old)
+        C = bytearray(C_old)
+        B = B_old
+        for i in range(len(names)):
+            rowspins = wd['spins'][i]
+            codes = [(self._key_code(sp) or 0) & 0xff for sp in rowspins]
+            A[i] = codes[0]
+            for k in range(3):
+                pos = 3 * i + k
+                if pos < 32:
+                    C[pos] = codes[k + 1]
+                else:
+                    B = codes[k + 1]
+        if tab == 1 and wd['knobs']:
+            axl, revl, axr, revr = wd['knobs']
+            A[7] = axl.currentIndex(); A[8] = 1 if revl.isChecked() else 0
+            A[9] = axr.currentIndex(); A[10] = 1 if revr.isChecked() else 0
+        try:
+            payload = f2pe.build_block(tab, bytes(A), bytes(C), B)
+        except Exception as e:  # noqa
+            QMessageBox.warning(self, 'F2PE', str(e))
+            return
+        self._submit('set_block', tab, bytes(A), bytes(C), B, cb=self._on_block_set)
+
+    def _on_block_set(self, res):
+        self.log_line('0x0d SET (tab %d) %s' % (res['tab'], res['sent'].hex()))
+        self.blocks[res['tab']] = f2pe.parse_block(res['block'])
+        self._populate_blocks({res['tab']: res['block']})
+        self.log_line('  readback %s' % res['block'].hex())
+
+    def _populate_lighting(self, tables):
+        self.lighting = []
+        for raw in tables:
+            try:
+                sub, fl = f2pe.parse_lighting(raw)
+            except Exception:
+                fl = [0.0] * 12
+            self.lighting.append(fl)
+        for k, b in enumerate(self.swatches):
+            sub, g = divmod(k, 4)
+            fl = self.lighting[sub]
+            if 3 * g + 2 < len(fl):
+                b.set_hsv(fl[3 * g], fl[3 * g + 1], fl[3 * g + 2])
+
+    def _populate_light_mode(self, raw):
+        if len(raw) != 4:
+            return
+        self.loading = True
+        try:
+            self.lighting_mode = raw
+            for i, cb in enumerate(self.light_combos):
+                cb.setCurrentIndex(min(raw[i], cb.count() - 1))
+        finally:
+            self.loading = False
+        self._update_side_widgets(raw[2])
+
+    def _update_side_widgets(self, side_idx):
+        """Original behaviour: show Left/Right for solid side modes (0,1), show the
+        four gradient-direction buttons for gradient modes (2,3). We hide the
+        inactive set (not just disable) so the two overlapping sets don't draw over
+        each other — a disabled widget would otherwise still paint over its twin."""
+        solid = side_idx < 2
+        for wd in self.side_solid_widgets:
+            wd.setVisible(solid)
+        for wd in self.side_grad_widgets:
+            wd.setVisible(not solid)
+
+    def _on_light_mode_edit(self, *_):
+        if self.loading or self.lighting_mode is None:
+            return
+        new = bytes(cb.currentIndex() for cb in self.light_combos)
+        if new == self.lighting_mode:
+            return
+        self._submit('set_lighting_mode', new, cb=self._on_light_mode_set)
+
+    def _on_light_mode_set(self, res):
+        rb = res['mode']
+        self.log_line('0x17 SET %s -> readback %s %s' % (
+            res['sent'].hex(), rb.hex(), 'OK' if rb == res['sent'] else 'MISMATCH'))
+        if len(rb) == 4:
+            self._populate_light_mode(rb)
+
+    def _on_swatch_clicked(self, idx):
+        if self.lighting_mode is None or not self.lighting:
+            return
+        sub, g = divmod(idx, 4)
+        fl = self.lighting[sub]
+        H, S, V = fl[3 * g], fl[3 * g + 1], fl[3 * g + 2]
+        cur = QColor.fromHsvF(max(0.0, min(1.0, (H + 1.0) / 360.0)),
+                              max(0.0, min(1.0, S)), max(0.0, min(1.0, V)))
+        col = QColorDialog.getColor(cur, self, 'Colour: %s' % f2pe.SWATCH_NAMES[idx])
+        if not col.isValid():
+            return
+        h, s, v = colorsys.rgb_to_hsv(col.redF(), col.greenF(), col.blueF())
+        new = list(fl)
+        new[3 * g], new[3 * g + 1], new[3 * g + 2] = h * 360.0, s, v
+        self._submit('set_lighting', sub, new, cb=self._on_lighting_set)
+
+    def _on_lighting_set(self, res):
+        sub = res['sub']
+        self.log_line('0x11 SET sub %d %s' % (sub, res['sent'].hex()))
+        self.lighting[sub] = f2pe.parse_lighting(res['table'])[1]
+        for k in range(sub * 4, min(sub * 4 + 4, 18)):
+            g = k - sub * 4
+            fl = self.lighting[sub]
+            self.swatches[k].set_hsv(fl[3 * g], fl[3 * g + 1], fl[3 * g + 2])
+
+    # ---------- mode switch / restore
+    def _on_mode_clicked(self):
+        val = self.cb_mode.currentIndex()
+        if QMessageBox.question(self, 'Switch layout mode',
+                                'Send mode switch "%s" (0x0c %02x)?\n\n'
+                                'The controller reboots and re-enumerates. It may return in a '
+                                'different USB mode (VID:PID 0E8F:1224 for Keyboard & Mouse) and '
+                                'stop exposing this control channel until switched back on the '
+                                'device itself.' % (MODE_NAMES[val], val),
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                                ) != QMessageBox.StandardButton.Yes:
+            return
+        self.log_line('0x0c SET %02x (%s) — waiting for re-enumeration…' % (val, MODE_NAMES[val]))
+        self._submit('set_mode', val, cb=self._on_mode_done)
+
+    def _on_mode_done(self, b):
+        if isinstance(b, dict) and b.get('reconnected'):
+            self._on_bundle(b)
+            self.cb_mode.setCurrentIndex(b.get('mode', 0))
+        elif isinstance(b, dict):
+            self.status.setText('Mode %s sent; controller not re-enumerated with a vendor channel yet'
+                                % MODE_NAMES[b.get('mode', 0)])
+            self.log_line(self.status.text())
+
+    def _restore_clicked(self, val):
+        name = {0xff: 'lighting defaults', 1: 'Keyboard & Mouse defaults',
+                2: 'Keyboard-only defaults'}.get(val, str(val))
+        if QMessageBox.question(self, 'Restore defaults',
+                                'Send restore-defaults (0x0f %02x) for %s?\n'
+                                'This overwrites the current settings for that tab.' % (val, name),
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                                ) != QMessageBox.StandardButton.Yes:
+            return
+        self.log_line('0x0f SET %02x (%s)' % (val, name))
+        self._submit('restore', val, cb=self._on_bundle)
+
+    # ---------- firmware
+    def _browse_fw(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, 'Select firmware', os.getcwd(),
+            'Firmware (*.skystar *.bin *.cyacd2);;All files (*)')
+        if path:
+            self.ed_fw.setText(path)
+            self._fw_preview()
+
+    def _fw_preview(self):
+        path = self.ed_fw.text().strip()
+        if not path:
+            return
+        self.lbl_fw.setText('Decrypting container… (pure-python AES takes ~12 s)')
+        self._submit('firmware_info', path, cb=self._on_fw_info)
+
+    def _on_fw_info(self, r):
+        info = r['info']
+        self.fw_info = r
+        txt = ('Version: %s\nbin_len: %d   frames: %d   checksum: 0x%02x\nsample frames:\n  %s'
+               % (info.get('Version'), r['len'], r['frames'], r['checksum'],
+                  '\n  '.join(r['sample'])))
+        self.lbl_fw.setText(txt)
+        return txt
+
+    def _on_flash_clicked(self):
+        path = self.ed_fw.text().strip()
+        if not path:
+            return
+        if self.version is None:
+            QMessageBox.warning(self, 'F2PE', 'Device not connected')
+            return
+        self.btn_flash.setEnabled(False)
+        self.lbl_flash_stage.setText('Decrypting firmware container…')
+        self._submit('firmware_info', path, cb=lambda r: self._confirm_flash(path, r))
+
+    def _confirm_flash(self, path, r):
+        self.btn_flash.setEnabled(True)
+        self.lbl_flash_stage.setText('-')
+        if not isinstance(r, dict):
+            return
+        info = r['info']
+        ver = info.get('Version')
+        msg = ('Flash "%s" (%d bytes, %d frames) to the controller?\n\n'
+               'Device version: %s\nFile version:   %s\n\n'
+               'Do not disconnect the controller during the transfer.' %
+               (os.path.basename(path), r['len'], r['frames'], self.version, ver))
+        if ver == self.version:
+            msg += '\n\nThe device already runs this version — a reflash will be performed.'
+        if QMessageBox.question(self, 'Confirm firmware flash', msg,
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+                                ) != QMessageBox.StandardButton.Yes:
+            return
+        self.flashing = True
+        self.btn_flash.setEnabled(False)
+        self.fw_progress.setValue(0)
+        self.lbl_flash_stage.setText('Flashing…')
+        self.log_line('FLASH started: %s (%d frames)' % (path, r['frames']))
+        self._submit('flash', path, True, cb=self._on_flash_done)
+
+    def _on_flash_progress(self, i, total, kind):
+        self.fw_progress.setValue(int(i * 100 / max(1, total)))
+        self.lbl_flash_stage.setText('%d / %d (%s)' % (i, total, kind))
+
+    def _on_flash_done(self, b):
+        self.flashing = False
+        self.btn_flash.setEnabled(True)
+        if isinstance(b, dict) and b.get('reconnected'):
+            self.fw_progress.setValue(100)
+            self.lbl_flash_stage.setText('Done — device rebooted')
+            self.log_line('FLASH complete; device reconnected, version=%s' % b.get('version'))
+            self._on_bundle(b)
+        else:
+            self._flash_finished(False, 'device did not re-enumerate after flash; '
+                                        'unplug/replug and press "Read all"')
+
+    def _flash_finished(self, ok, msg):
+        self.flashing = False
+        self.btn_flash.setEnabled(True)
+        self.lbl_flash_stage.setText(('Done' if ok else 'FAILED: ' + msg))
+
+    def closeEvent(self, ev):
+        self.worker.shutdown()
+        self.worker.wait(3000)
+        super().closeEvent(ev)
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setApplicationName('f2pe-gui')
+    w = MainWindow()
+    w.show()
+    sys.exit(app.exec())
+
+
+if __name__ == '__main__':
+    main()

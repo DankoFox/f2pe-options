@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language default="中文">
+    <type name="English">
+        <Firmware title="Firmware:" btn1="Update" btn2="Open"/>
+        <GLobeSetup title="Globe setup:" label1="Bulbs Effect" label2="Brightness:" label3="HID Support" label4="Debounce Time:" label5="Up" label6="ms" btn1="Click to SWITCH" label7="Sensitivity" combobox1_1="Default" label8="FX-R+FX-L+START Anti-accidental touch"/>
+        <Common btn2="Map" btn1="Restore default" btn3="Cancel" title="Knob time:" title1="Map the keyboard value" label1="Reverse Delay:" label2="Hold time:" label3="Reverse" label4="Please press any key combination (Up to four) of the keyboard.Release the button to take effect" label5="Disconnect"/>
+        <TabLabel title1="Keyboard and Mouse layout setup" title2="Keyboard layout setup" title3="Steam layout setup" title4="Light setup"/>
+        <TabLabel1 title1="Buttons" title2="Knob rotate"/>
+        <TabLabel2 title1="Buttons" title2="VOL-L rotate" title3="VOL-R rotate" label1="Left (CCW):" label2="Right (CW):"/>
+        <TabLabel3 title1="Buttons" title2="VOL-L rotate" title3="VOL-R rotate" label1="Left (CCW):" label2="Right (CW):" label3="Analogs:" label4="As a button"/>
+        <TabLabel4 title1="Click to setup the light of buttons" title2="Click to setup the light of Fonts:" title3="Click to setup the light of side" title4="Click to setup the light of center" label1="Light of START button effect:" label2="Light of fonts effect:" label3="Light of side effect:" label4="Light of center effect:" combobox1_1="Solid color" combobox1_2="Animation effects" combobox2_1="Close" combobox2_2="Open" combobox3_1="Solid color" combobox3_2="Solid color breathing effect" combobox3_3="Gradient color" combobox3_4="Gradient color breathing effect" combobox4_1="Solid color" combobox4_2="Breathing effect" btn1="All 8 lights" btn2="Center1" btn3="Center2"/>
+    </type>
+    <type name="中文">
+        <Firmware title="固件:" btn1="升级" btn2="打开"/>
+        <GLobeSetup title="全局设定:" label1="白炽灯效果" label2="亮度:" label3="下行灯光" label4="抖动时间:" label5="上" label6="ms" btn1="点击切换" label7="灵敏度" combobox1_1="默认" label8="FX-R+FX-L+START 防误触"/>
+        <Common btn2="映射" btn1="恢复默认" btn3="取消" title="旋钮时间:" title1="映射按键" label1="反向延迟:" label2="保持时间:" label3="反向" label4="按任意组合按键（最多支持4个），松开按键生效" label5="未连接"/>
+        <TabLabel title1="鼠标键盘布局设置" title2="键盘布局设置" title3="Steam布局设置" title4="灯光设置"/>
+        <TabLabel1 title1="按键" title2="旋钮"/>
+        <TabLabel2 title1="按键" title2="VOL-L 旋转" title3="VOL-R 旋转" label1="左（逆时针）:" label2="右（顺时针）:"/>
+        <TabLabel3 title1="按键" title2="VOL-L 旋转" title3="VOL-R 旋转" label1="左（逆时针）:" label2="右（顺时针）:" label3="模拟:" label4="作为按键"/>
+        <TabLabel4 title1="点击设置按键和旋钮灯光颜色" title2="点击设置文字灯光颜色" title3="点击设置两侧灯光颜色" title4="点击设置中心灯光颜色" label1="START键灯光效果:" label2="文字灯光效果:" label3="两侧灯光效果:" label4="中心灯光效果:" combobox1_1="固定颜色" combobox1_2="动画效果" combobox2_1="关闭灯光" combobox2_2="打开灯光" combobox3_1="固定颜色" combobox3_2="固定颜色，呼吸效果" combobox3_3="渐变颜色" combobox3_4="渐变颜色，呼吸效果" combobox4_1="固定颜色" combobox4_2="固定颜色，呼吸效果" btn1="按键文字背景灯" btn2="中心1" btn3="中心2"/>
+    </type>
+    <type name="日本語">
+        <Firmware title="ファーム・ウエア:" btn1="アップグレード" btn2="開く"/>
+        <GLobeSetup title="グローバル設定:" label1="エフェクト" label2="輝度:" label3="HID 対応" label4="デバウンスタイム:" label5="上" label6="ms" btn1="クリックして切替" label7="ノブ感度" combobox1_1="デフォルト" label8="FX-R+FX-L+START 誤作動防止"/>
+        <Common btn2="割当" btn1="デフォルトに戻す" btn3="取消し" title="ノブ時間:" title1="ボタン割当" label1="逆方向遅延:" label2="保持時間:" label3="反転" label4="任意のキーコンビネーションを押す（一度に4つまで）、ボタンを放してから有効に" label5="未接続"/>
+        <TabLabel title1="マウス＆キーボード" title2="キーボード" title3="Steamレーアウト" title4="ライト設定"/>
+        <TabLabel1 title1="ボタン" title2="ノブ"/>
+        <TabLabel2 title1="ボタン" title2="VOL-L ノブ" title3="VOL-R ノブ" label1="左 (逆時計回り):" label2="右 (時計回り):"/>
+        <TabLabel3 title1="ボタン" title2="VOL-L ノブ" title3="VOL-R ノブ" label1="左 (逆時計回り):" label2="右 (時計回り):" label3="擬似:" label4="ボタン割当"/>
+        <TabLabel4 title1="ボタンとノブライトの設定" title2="文字ライトの設定:" title3="両側のライトの設定" title4="中央部のライト設定" label1="startボタンライト効果:" label2="文字ライト効果:" label3="両側のライト効果:" label4="中央部ライト効果:" combobox1_1="単色" combobox1_2="動画効果" combobox2_1="OFF" combobox2_2="ON" combobox3_1="単色" combobox3_2="単色、呼吸ランプ効果" combobox3_3="グラデーションカラー" combobox3_4="グラデーション、呼吸ランプ効果" combobox4_1="単色" combobox4_2="単色、呼吸ランプ効果" btn1="ボタン文字背景" btn2="センター1" btn3="センター2"/>
+    </type>
+</language>

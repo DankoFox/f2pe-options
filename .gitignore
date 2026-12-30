@@ -1,0 +1,19 @@
+# large / vendor / derived binaries (not our source)
+captures/*.pcapng
+*.exe
+*.skystar
+*.bin
+
+# reverse-engineering artifacts (Ghidra project, dumps, decrypted corpora,
+# firmware images — do not commit firmware dumps per AGENTS.md)
+work/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# editor/os
+*.swp
+.DS_Store

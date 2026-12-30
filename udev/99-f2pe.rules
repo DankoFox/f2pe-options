@@ -1,0 +1,6 @@
+# FAUCETWO Portable (F2PE) hidraw access for the desktop user.
+# Vendor control channel: 1CCF:1014 (eAcloud mode / bootloader).
+# Keyboard&Mouse mode re-enumerates as 0E8F:1224 (some notes say 1223).
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1ccf", ATTRS{idProduct}=="1014", MODE="0660", GROUP="wheel"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0e8f", ATTRS{idProduct}=="1224", MODE="0660", GROUP="wheel"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0e8f", ATTRS{idProduct}=="1223", MODE="0660", GROUP="wheel"
