@@ -231,6 +231,10 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   LeftSide/RightSide swatches on the bar centres; gradient modes put
   Left0/Left1 on the '\' ends and Right0/Right1 on the '/' ends. Colours
   update live after read/apply.
+- GUI polish #7 (2026-12-30, UI only): Light Setup compacted into a 2x2 grid
+  (buttons | side on top, fonts | center below); each group has its swatches
+  centered above an effect row (label + expanding combo), Restore default
+  spans both columns; page 760–1000 px wide.
 - Next: relax `knob-set` refusal after a live-tested 0x0d RMW write
   (GET 0x0e 01 → modify A → SET, echoing C/B); Steam tab control (needs combo
   item lists); optional GUI polish (redesign layout closer to the original exe,

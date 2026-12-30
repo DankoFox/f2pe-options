@@ -899,11 +899,12 @@ class MainWindow(QMainWindow):
         scroll.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
 
         page = QWidget()
-        page.setMinimumWidth(590)
-        page.setMaximumWidth(620)
-        page_lay = QVBoxLayout(page)
-        page_lay.setContentsMargins(18, 14, 18, 14)
-        page_lay.setSpacing(12)
+        page.setMinimumWidth(760)
+        page.setMaximumWidth(1000)
+        page_lay = QGridLayout(page)
+        page_lay.setContentsMargins(14, 12, 14, 12)
+        page_lay.setHorizontalSpacing(12)
+        page_lay.setVerticalSpacing(12)
 
         group_tips = {
             'buttons': 'Colours for the buttons (VOL-L / START / VOL-R, BT-A..D, FX-L/FX-R). Click a swatch to pick a colour.',
@@ -982,6 +983,7 @@ class MainWindow(QMainWindow):
         self.side_solid_widgets = [pairs[8], pairs[9]]
         self.side_grad_widgets = [pairs[14], pairs[15], pairs[16], pairs[17]]
 
+        titles = dict(LIGHT_GROUPS)
         left_by_key = {'buttons': btn_left, 'fonts': fonts_left,
                        'side': side_left, 'center': center_left}
         effect_by_key = {
@@ -990,35 +992,36 @@ class MainWindow(QMainWindow):
             'side': (2, 'Light of side effect:'),
             'center': (3, 'Light of center effect:'),
         }
+        # 2x2 grid, balanced by row height: buttons|side on top, fonts|center below.
+        cell_by_key = {'buttons': (0, 0), 'side': (0, 1),
+                       'fonts': (1, 0), 'center': (1, 1)}
         combo_by_key = {}
-        for key, title in LIGHT_GROUPS:
-            g = QGroupBox(title)
+        for key in ('buttons', 'side', 'fonts', 'center'):
+            g = QGroupBox(titles[key])
             g.setToolTip(group_tips.get(key, ''))
-            gl = QHBoxLayout(g)
-            gl.setContentsMargins(16, 8, 16, 10)
-            gl.setSpacing(16)
-            gl.addWidget(left_by_key[key], 0, Qt.AlignVCenter)
-            gl.addStretch(1)
+            v = QVBoxLayout(g)
+            v.setContentsMargins(12, 8, 12, 10)
+            v.setSpacing(8)
+            v.addWidget(left_by_key[key], 0, Qt.AlignHCenter)
             idx, text = effect_by_key[key]
-            ew = QWidget()
-            ev = QVBoxLayout(ew)
-            ev.setContentsMargins(0, 0, 0, 0)
-            ev.setSpacing(5)
+            er = QHBoxLayout()
+            er.setContentsMargins(0, 0, 0, 0)
+            er.setSpacing(8)
             lb = QLabel(text)
             lb.setToolTip('Lighting effect for %s (opcode 0x17)' % key)
             cb = QComboBox()
-            cb.setFixedWidth(250)
             cb.addItems(f2pe.EFFECT_NAMES[idx][1])
             cb.setToolTip('Lighting effect for %s — options: %s'
                           % (key, ', '.join(f2pe.EFFECT_NAMES[idx][1])))
             cb.currentIndexChanged.connect(self._on_light_mode_edit)
-            ev.addStretch(1)
-            ev.addWidget(lb)
-            ev.addWidget(cb)
-            ev.addStretch(1)
-            gl.addWidget(ew, 0, Qt.AlignVCenter)
+            er.addWidget(lb)
+            er.addWidget(cb, 1)
+            v.addLayout(er)
             combo_by_key[key] = cb
-            page_lay.addWidget(g)
+            r, c = cell_by_key[key]
+            page_lay.addWidget(g, r, c)
+        page_lay.setColumnStretch(0, 1)
+        page_lay.setColumnStretch(1, 1)
 
         # self.light_combos order = 0x16 byte order: 0 fonts, 1 buttons, 2 side, 3 center
         self.light_combos = [combo_by_key[k] for k in ('fonts', 'buttons', 'side', 'center')]
@@ -1028,8 +1031,8 @@ class MainWindow(QMainWindow):
         self.btn_rgb_default.setMinimumHeight(28)
         self.btn_rgb_default.setToolTip('Restore the lighting colours to the firmware defaults (opcode 0x0f 0xff)')
         self.btn_rgb_default.clicked.connect(lambda: self._restore_clicked(0xff))
-        page_lay.addWidget(self.btn_rgb_default)
-        page_lay.addStretch(1)
+        page_lay.addWidget(self.btn_rgb_default, 2, 0, 1, 2)
+        page_lay.setRowStretch(3, 1)
 
         scroll.setWidget(page)
         w = QWidget()
