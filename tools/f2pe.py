@@ -31,8 +31,8 @@ VENDOR_DESC = bytes.fromhex(
 MODE_NAMES = ['eAcloud', 'Keyboard & Mouse', 'Keyboard', 'Steam']
 MODE_BY_PID = {
     (0x1ccf, 0x1014): 0,   # eAcloud
-    (0x0e8f, 0x1224): 1,   # Keyboard & Mouse
-    (0x0e8f, 0x1223): 2,   # Keyboard (tentative)
+    (0x0e8f, 0x1223): 1,   # Keyboard & Mouse (confirmed live + action log)
+    (0x0e8f, 0x1224): 2,   # Keyboard-only (tentative)
     (0x054c, 0x05c4): 3,   # Steam = DualShock 4 spoof (no vendor control channel)
 }
 # In Steam mode the controller presents as a genuine Sony DualShock 4
