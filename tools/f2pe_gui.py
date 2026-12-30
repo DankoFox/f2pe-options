@@ -545,19 +545,15 @@ class MainWindow(QMainWindow):
         self.cb_hid = QCheckBox('HID Support')
         self.sp_deb = QSpinBox(); self.sp_deb.setRange(0, 30); self.sp_deb.setSuffix(' ms')
         self.cb_anti = QCheckBox('FX-R+FX-L+START Anti-accidental touch')
-        self.cb_rev = QComboBox(); self.cb_rev.addItems(['%d ms' % x for x in f2pe.REVERSE_DELAY_MS])
         self.cb_sens = QComboBox(); self.cb_sens.addItems(f2pe.SENSITIVITY_NAMES)
         self.cb_kd = QComboBox(); self.cb_kd.addItems(f2pe.KB_DEBOUNCE_NAMES)
-        self.sp_hold = QSpinBox(); self.sp_hold.setRange(0, 65535); self.sp_hold.setSuffix(' ms')
         rows = [
-            (self.cb_bulbs, 'Bulbs Effect', 'Flash the bulbs when a key is pressed'),
+            (self.cb_bulbs, 'Bulbs Effect', 'Button bulb glow/flash effect'),
             (self.sp_bright, 'Brightness', '0–100'),
             (self.cb_hid, 'HID Support', 'HID support for Spixxtxxls'),
             (self.sp_deb, 'Debounce Time', 'Key debounce time in ms'),
-            (self.cb_rev, 'Reverse Delay', 'K&M reverse delay'),
             (self.cb_kd, 'Keyboard Debounce (KD)', 'Keyboard debounce'),
             (self.cb_sens, 'Sensitivity', 'Sensitivity'),
-            (self.sp_hold, 'Keyboard Hold Time', 'Keyboard hold time in ms'),
             (self.cb_anti, 'Anti-accidental touch', 'FX-R+FX-L+START anti-accidental touch'),
         ]
         for r, (wd, label, tip) in enumerate(rows):
@@ -595,8 +591,7 @@ class MainWindow(QMainWindow):
 
         for wd, sig in [(self.cb_bulbs, 'stateChanged'), (self.cb_hid, 'stateChanged'),
                         (self.cb_anti, 'stateChanged'), (self.sp_bright, 'valueChanged'),
-                        (self.sp_deb, 'valueChanged'), (self.sp_hold, 'valueChanged'),
-                        (self.cb_rev, 'currentIndexChanged'), (self.cb_sens, 'currentIndexChanged'),
+                        (self.sp_deb, 'valueChanged'), (self.cb_sens, 'currentIndexChanged'),
                         (self.cb_kd, 'currentIndexChanged')]:
             getattr(wd, sig).connect(self._on_state_edit)
 
@@ -663,6 +658,18 @@ class MainWindow(QMainWindow):
             kh.addWidget(note, 2, 0, 1, 3)
             lay.addWidget(kg)
             knobs = (self.kb_axis_l, self.kb_rev_l, self.kb_axis_r, self.kb_rev_r)
+        if tab == 2:
+            ktg = QGroupBox('Knob time (reverse delay / hold time)')
+            kth = QGridLayout(ktg)
+            self.cb_rev = QComboBox(); self.cb_rev.addItems(['%d ms' % x for x in f2pe.REVERSE_DELAY_MS])
+            self.sp_hold = QSpinBox(); self.sp_hold.setRange(0, 65535); self.sp_hold.setSuffix(' ms')
+            self.cb_rev.setToolTip('Reverse Delay (1<<index): how long a reversed knob waits')
+            self.sp_hold.setToolTip('Hold time: how long a knob key press is held (ms)')
+            kth.addWidget(QLabel('Reverse Delay:'), 0, 0); kth.addWidget(self.cb_rev, 0, 1)
+            kth.addWidget(QLabel('Hold time:'), 1, 0); kth.addWidget(self.sp_hold, 1, 1)
+            lay.addWidget(ktg)
+            self.cb_rev.currentIndexChanged.connect(self._on_state_edit)
+            self.sp_hold.valueChanged.connect(self._on_state_edit)
         self.lbl_fwown = QLabel('-')
         self.lbl_fwown.setWordWrap(True)
         self.lbl_fwown.setStyleSheet('color: #888; font-family: monospace;')
