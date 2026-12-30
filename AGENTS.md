@@ -223,7 +223,15 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   (`Device.set_noreply`) since the device reboots/re-enumerates (old code
   raised `OSError: [Errno 5] EIO` on the reply read). `find_vendor_hidraw_info()`
   returns (path, vid, pid); GUI detects the current mode from VID:PID
-  (`MODE_BY_PID` 1CCF:1014=0 / 0E8F:1224=1 / 0E8F:1223=2 / 0E8F:1225=3,
-  latter two tentative), shows `mode + %04X:%04X` in the status bar, sets the
+  (`MODE_BY_PID` 1CCF:1014=0 / 0E8F:1224=1 / 0E8F:1223=2 / **054C:05C4=3 Steam =
+  DualShock 4 spoof**; Keyboard-only 1223 still tentative), shows `mode +
+  %04X:%04X` in the status bar, sets the
   mode combo, and auto-reconnects after a switch. Verified offscreen: status
   `eAcloud Layout 1CCF:1014`, cb_mode index 0, worker mode 0.
+- Steam mode = DS4 spoof (2026-12-30): in Steam Layout the controller
+  re-enumerates as a genuine Sony DualShock 4 `054C:05C4` and exposes NO
+  vendor control channel, so it cannot be reached over USB. `f2pe.detect_steam_ds4()`
+  detects it and the CLI/GUI now print "hold Start+FX-L+FX-R+BT-A for 3 s to
+  return to eAcloud" instead of "node not found". Physical mode combos
+  (hold >3 s, lights flash on success): BT-A=eAcloud, BT-B=K&M, BT-C=Keyboard,
+  BT-D=Steam; Start+FX-L+FX-R alone shows the current mode.
