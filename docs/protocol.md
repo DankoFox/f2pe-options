@@ -654,3 +654,11 @@ Still open / lower priority:
   Keyboard / Steam) now disabled with an explanatory notice unless the
   controller is in that exact mode; Steam greyed out in the mode combo and its
   tab always shows a WIP notice; Globe/Light/Firmware remain always available.
+- 2026-12-30 (knob-time placement + Bulbs Effect): moved 'Reverse Delay' and
+  'Keyboard Hold Time' out of Globe setup into a new 'Knob time' group on the
+  Keyboard layout tab (matches original exe — comboBoxReverseDelay @ui+0x280,
+  lineEditKeyboardHoldTime @ui+0x288). Documented 'Bulbs Effect' = button bulb
+  glow effect toggle (0x06 payload[1]); noted the original exe pairs it with
+  `lineEditBreathDownTime` (@ui+0x628, default '200' ms) whose wire field is
+  NOT yet identified — added 'identify Bulbs Effect / Breath Down Time wire
+  field' to the TODO list.

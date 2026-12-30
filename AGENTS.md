@@ -206,10 +206,13 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   other. Screenshots `work/gui_preview_kb3.png`, `work/gui_preview_light3.png`.
 - Next: relax `knob-set` refusal after a live-tested 0x0d RMW write
   (GET 0x0e 01 → modify A → SET, echoing C/B); Steam tab control (needs combo
-  item lists); optional GUI polish.
+  item lists); optional GUI polish (redesign layout closer to the original exe,
+  possibly in smaller sections).
 - Remaining lower-priority questions: Steam tab combo item lists/digital knob
   combo names, 0x0b/0x18 blocks, 0x14/0x15 edit ids, `.cyacd2`,
-  0E8F:1223 K&M channel on Linux (keyboard modes share 0E8F:1223, use product string).
+  0E8F:1223 K&M channel on Linux (keyboard modes share 0E8F:1223, use product string),
+  Bulbs Effect / Breath Down Time wire field (lineEditBreathDownTime @ui+0x628,
+  default '200' ms — not in the 14-byte 0x06 payload).
 - Firmware RE (decrypted `work/flash_img.bin`, ARM Cortex-M3/M4 in Ghidra):
   command dispatcher `FUN_00007c70`, lighting storage `DAT_00008490 + sub*0x30`
   (Left0/Left1 @ +0xA8/+0xB4, Right0/Right1 @ +0xC0/+0xCC; mode bytes +0x120/

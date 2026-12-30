@@ -35,9 +35,9 @@ Requires PySide6 (installed for the system `python3`). Tabs:
 
 | tab | what it does |
 |---|---|
-| Globe setup | bulbs effect, brightness, HID support, debounce, reverse delay, hold times, sensitivity, KD debounce, anti-touch — auto-applied on change with readback; layout mode switcher (`0x0c`, device reboots) |
+| Globe setup | bulbs effect, brightness, HID support, debounce, sensitivity, KD debounce, anti-touch — auto-applied on change with readback; layout mode switcher (`0x0c`, device reboots) |
 | Keyboard && Mouse | key mapping per button (up to 4 simultaneous keys: Key 1 main + Keys 2–4, readable key-name pickers), **Record…** captures a real key combination, VOL-L/VOL-R axis + reverse; apply / restore defaults |
-| Keyboard | key mapping for the keyboard-only layout (7 buttons + 4 knob-rotation actions VOL-L/VOL-R CW/CCW, key-name pickers), Record… capture, apply / restore defaults |
+| Keyboard | key mapping for the keyboard-only layout (7 buttons + 4 knob-rotation actions VOL-L/VOL-R CW/CCW, key-name pickers), **Knob time** group (Reverse Delay + Hold Time), Record… capture, apply / restore defaults |
 | Steam | read-only decode of the Steam/PS4 layout block |
 | Light Setup | laid out like the original exe: buttons group (VOL-L/START/VOL-R, BT-A..D, FX-L/FX-R), fonts group (All 8 lights), side group (Left/Right or ↖↙↗↘ "0/1" side buttons shown/hidden by the side effect), center group (Center1/2); each button has a colour bar and opens a colour picker (`0x11`/`0x12`); effect combos (`0x16`/`0x17`) sit beside their groups; Restore default |
 | Firmware | preview a `.skystar` (or raw bin) offline, then flash with confirmation + progress |
