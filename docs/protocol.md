@@ -681,7 +681,8 @@ Still open / lower priority:
   centred, effect combos right-aligned at 250 px, Restore default full-width
   under the groups; labels/tips on all groups/controls.
 - 2026-12-30 (GUI polish #6, UI only): Light Setup side group now shows a
-  V-shaped diagram (`SideLightDiagram`, left bar `\`, right bar `/`) painted
-  with the live side colours: solid modes put LeftSide/RightSide swatches on
-  the bar centres, gradient modes put Left0/Left1 on the `\` ends and
-  Right0/Right1 on the `/` ends. Colours update live after read/apply.
+  ~70° V-shaped diagram (`SideLightDiagram`, left bar `\`, right bar `/`, each
+  bar 35° from vertical) painted with the live side colours: solid modes put
+  LeftSide/RightSide swatches on the bar centres, gradient modes put
+  Left0/Left1 on the `\` ends and Right0/Right1 on the `/` ends. Colours
+  update live after read/apply.

@@ -491,9 +491,10 @@ class SideLightDiagram(QWidget):
     gradient mode or the bar centres in solid mode, and the bars show the live
     colours so the side-light effect is immediately visible."""
 
-    W, H = 300, 118
-    LEFT = (32, 12, 118, 96)     # x0,y0 (upper-outer) -> x1,y1 (lower-inner)
-    RIGHT = (182, 96, 268, 12)   # x0,y0 (lower-inner) -> x1,y1 (upper-outer)
+    # ~70° V opening (each bar 35° from vertical), matching the controller outline
+    W, H = 320, 136
+    LEFT = (61, 18, 128, 114)    # x0,y0 (upper-outer) -> x1,y1 (lower-inner)
+    RIGHT = (192, 114, 259, 18)  # x0,y0 (lower-inner) -> x1,y1 (upper-outer)
 
     def __init__(self, swatches, parent=None):
         super().__init__(parent)
@@ -971,8 +972,8 @@ class MainWindow(QMainWindow):
             self.swatches[k].extra_tip = tip
         side_left = SideLightDiagram(self.swatches)
         self.side_diagram = side_left
-        pos_grad = {14: (5, 0), 15: (91, 74), 16: (241, 0), 17: (155, 74)}
-        pos_solid = {8: (48, 35), 9: (198, 35)}
+        pos_grad = {14: (34, 4), 15: (101, 95), 16: (232, 4), 17: (165, 95)}
+        pos_solid = {8: (68, 47), 9: (199, 47)}
         for k, (px, py) in {**pos_grad, **pos_solid}.items():
             pair = pairs[k]
             pair.setParent(side_left)
