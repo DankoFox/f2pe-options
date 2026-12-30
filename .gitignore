@@ -20,3 +20,8 @@ dist/
 # editor/os
 *.swp
 .DS_Store
+
+# standalone release build output
+build-standalone/
+dist-standalone/
+dist-python/

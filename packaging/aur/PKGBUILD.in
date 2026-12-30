@@ -1,0 +1,78 @@
+# Maintainer: DankoFox <timzek7@gmail.com>
+pkgname=f2pe-options-bin
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc="Native Linux configuration, lighting and firmware tool for the Gamo2 FAUCETWO Portable controller (prebuilt)"
+arch=('x86_64')
+url="https://github.com/@GITHUB_REPO@"
+license=('custom')
+provides=('f2pe-options')
+conflicts=('f2pe-options')
+depends=(
+  'glibc'
+  'gcc-libs'
+  'zlib'
+  'expat'
+  'libglvnd'
+  'libx11'
+  'libxcb'
+  'libxkbcommon'
+  'libxkbcommon-x11'
+  'libxext'
+  'libxrender'
+  'libxi'
+  'xcb-util-cursor'
+  'xcb-util-image'
+  'xcb-util-keysyms'
+  'xcb-util-renderutil'
+  'xcb-util-wm'
+  'dbus'
+  'fontconfig'
+  'freetype2'
+)
+optdepends=('wayland: native Wayland display support')
+options=('!strip' '!debug')
+source=("https://github.com/@GITHUB_REPO@/releases/download/v@PKGVER@/f2pe-options-@PKGVER@-linux-x86_64.tar.gz")
+sha256sums=('@SHA256@')
+
+post_install() {
+  if [ -x /usr/bin/udevadm ]; then
+    udevadm control --reload >/dev/null 2>&1 || true
+    udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || true
+  fi
+}
+
+post_upgrade() {
+  post_install
+}
+
+package() {
+  local stage="${srcdir}/f2pe-options-${pkgver}-linux-x86_64"
+
+  install -d "$pkgdir/usr/lib/f2pe-options" \
+    "$pkgdir/usr/bin" \
+    "$pkgdir/usr/lib/udev/rules.d" \
+    "$pkgdir/usr/share/applications" \
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps" \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps" \
+    "$pkgdir/usr/share/doc/f2pe-options"
+
+  install -m755 "$stage/bin/f2pe" "$pkgdir/usr/lib/f2pe-options/f2pe"
+  cp -a "$stage/lib/f2pe-gui" "$pkgdir/usr/lib/f2pe-options/f2pe-gui"
+  ln -s ../lib/f2pe-options/f2pe "$pkgdir/usr/bin/f2pe"
+  ln -s ../lib/f2pe-options/f2pe-gui/f2pe-gui "$pkgdir/usr/bin/f2pe-gui"
+
+  install -m644 "$stage/share/udev/99-f2pe.rules" \
+    "$pkgdir/usr/lib/udev/rules.d/99-f2pe.rules"
+  install -m644 "$stage/share/applications/f2pe-gui.desktop" \
+    "$pkgdir/usr/share/applications/f2pe-gui.desktop"
+  install -m644 "$stage/share/icons/hicolor/512x512/apps/f2pe-options.png" \
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps/f2pe-options.png"
+  install -m644 "$stage/share/icons/hicolor/256x256/apps/f2pe-options.png" \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/f2pe-options.png"
+  install -m644 "$stage/share/icons/hicolor/scalable/apps/f2pe-options.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/f2pe-options.svg"
+  install -m644 "$stage/README.md" \
+    "$pkgdir/usr/share/doc/f2pe-options/README.md"
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=F2PE Options
+GenericName=FAUCETWO Portable configurator
+Comment=Native Linux configuration, lighting and firmware tool for the Gamo2 FAUCETWO Portable controller
+Exec=f2pe-gui
+Icon=f2pe-options
+Terminal=false
+Categories=Utility;Settings;HardwareSettings;
+Keywords=f2pe;faucetwo;gamo2;controller;hidraw;
+StartupWMClass=f2pe-gui

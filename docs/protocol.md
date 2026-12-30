@@ -696,3 +696,16 @@ Still open / lower priority:
   shims; README rewritten with install, usage, repository contents and
   limitations; screenshots tracked in `docs/screenshots/`. sdist/wheel verified
   (no vendor binary, firmware container, raw captures or `work/`).
+- 2026-12-30 (standalone release packaging): `packaging/` builds Python-free
+  x86_64 binaries with PyInstaller in an Ubuntu 22.04 Docker container (glibc
+  2.35 baseline): onefile CLI, onedir Qt6 GUI, `.tar.gz`, AppImage and `.deb`
+  (`build_in_docker.sh --all` -> `dist-standalone/`). Bundle filters out
+  libexpat so system libfontconfig works on Arch. App icon added
+  (`f2pe/icon.png`). AUR `f2pe-options-bin` template + `update-aur.sh`
+  (verified with `makepkg`, `.SRCINFO` matches `makepkg --printsrcinfo`);
+  `.github/workflows/release.yml` publishes a GitHub Release on tag `v*` and
+  optionally pushes AUR with `AUR_SSH_PRIVATE_KEY`. README gained prebuilt
+  install + releasing instructions; build artifacts and `dist-standalone/`
+  stay untracked. Verified: tarball CLI/GUI + AppImage offscreen + live
+  read-only `f2pe state`, `.deb` and AUR `makepkg` package, clean Ubuntu 22.04
+  install with GUI under offscreen and xvfb/xcb.

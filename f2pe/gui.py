@@ -17,8 +17,8 @@ import sys
 import time
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
-from PySide6.QtGui import (QBrush, QColor, QFont, QLinearGradient, QPainter, QPen,
-                           QStandardItem, QStandardItemModel)
+from PySide6.QtGui import (QBrush, QColor, QFont, QIcon, QLinearGradient, QPainter,
+                           QPen, QStandardItem, QStandardItemModel)
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
@@ -1542,9 +1542,26 @@ class MainWindow(QMainWindow):
         super().closeEvent(ev)
 
 
+def _icon_path():
+    """Locate the bundled window icon (source tree or PyInstaller bundle)."""
+    base = getattr(sys, '_MEIPASS', None)
+    cands = [os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon.png')]
+    if base:
+        cands += [os.path.join(base, 'f2pe', 'icon.png'),
+                  os.path.join(base, 'icon.png')]
+    for p in cands:
+        if os.path.exists(p):
+            return p
+    return None
+
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName('f2pe-gui')
+    app.setDesktopFileName('f2pe-gui')
+    icon = _icon_path()
+    if icon:
+        app.setWindowIcon(QIcon(icon))
     app.setStyle(_FastTooltipStyle())
     w = MainWindow()
     w.show()

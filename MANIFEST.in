@@ -2,4 +2,4 @@ include README.md AGENTS.md languagepack.xml
 include udev/99-f2pe.rules
 include docs/protocol.md
 recursive-include docs/screenshots *.png
-recursive-include f2pe *.py
+recursive-include f2pe *.py *.png

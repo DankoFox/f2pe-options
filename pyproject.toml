@@ -30,3 +30,6 @@ version = {attr = "f2pe.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["f2pe*"]
+
+[tool.setuptools.package-data]
+f2pe = ["icon.png"]

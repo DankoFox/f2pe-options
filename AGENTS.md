@@ -53,10 +53,15 @@ itself. See `docs/protocol.md` for the authoritative protocol specification.
 ## Layout
 
 ```
-f2pe/                          installable package: core.py (CLI+library), gui.py, aes.py
+f2pe/                          installable package: core.py (CLI+library), gui.py, aes.py, icon.png
 pyproject.toml                 packaging: console scripts f2pe / f2pe-gui, [gui] extra
-README.md                      user-facing install/usage/limitations
+README.md                      user-facing install/usage/limitations/releasing
 f2pe-gui                       checkout launcher (system python3 + PySide6)
+packaging/                     standalone build: PyInstaller specs + entry points,
+                               Dockerfile.ubuntu22.04, build_standalone.sh,
+                               build_appimage.sh, build_deb.sh, build_in_docker.sh,
+                               icons, f2pe-gui.desktop, aur/ (f2pe-options-bin + update-aur.sh)
+.github/workflows/release.yml  tag v* -> standalone + wheel/sdist -> GitHub Release (+ optional AUR push)
 F2PE-Options-V2.2.exe          Windows app (PE32+ x64, Qt5, statically linked hidapi) [ignored]
 SS1010_SV1_V24_RC_20250124.skystar   firmware container (AES-ECB, 0x4B000 bytes) [ignored]
 languagepack.xml               UI labels (EN/中文/JA)
@@ -67,6 +72,7 @@ tools/                         analysis scripts (see docs §8) + compatibility s
                                (f2pe.py, f2pe_gui.py, aes.py -> f2pe package)
 tools/ghidra_scripts/          Survey.java, Dump.java, RefsTo.java
 work/                          decrypted corpora, Ghidra project, dumps (*.out) [ignored]
+build-standalone/, dist-standalone/, dist-python/   build output [ignored]
 ```
 
 ## Key protocol facts (short form; full detail in docs/protocol.md)
@@ -297,3 +303,21 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   return to eAcloud" instead of "node not found". Physical mode combos
   (hold >3 s, lights flash on success): BT-A=eAcloud, BT-B=K&M, BT-C=Keyboard,
   BT-D=Steam; Start+FX-L+FX-R alone shows the current mode.
+- Standalone Linux release packaging (2026-12-30): PyInstaller builds produce
+  Python-free x86_64 binaries via `packaging/build_standalone.sh` (CLI onefile,
+  GUI onedir, Qt plugins + icon included). `packaging/build_in_docker.sh` runs
+  the build in an Ubuntu 22.04 container (glibc 2.35 baseline) and emits
+  `dist-standalone/f2pe-options-<ver>-linux-x86_64.tar.gz`, `.AppImage` and
+  `f2pe-options_<ver>_amd64.deb` (`packaging/build_appimage.sh`,
+  `build_deb.sh`). App owns icon `f2pe/icon.png` (`packaging/icons/`).
+  Key fix: `libexpat.so.1` is filtered out of the PyInstaller GUI bundle so
+  system libfontconfig on newer distros (Arch) loads without ABI mismatch.
+  Verified: tar CLI `f2pe selftest` OK, tar/AppImage GUI and CLI live read-only
+  on `/dev/hidraw6`, `.deb` installed + GUI offscreen/xcb (xvfb) in clean
+  Ubuntu 22.04, AUR PKGBUILD built with `makepkg` and `.SRCINFO` matches
+  `makepkg --printsrcinfo`. AUR files in `packaging/aur/` (`PKGBUILD.in`,
+  `.SRCINFO.in`, `update-aur.sh` -> `f2pe-options-bin/`), GitHub Actions
+  `.github/workflows/release.yml` on tag `v*` creates a GitHub Release and
+  optionally pushes AUR with `AUR_SSH_PRIVATE_KEY`. GitHub repo URL default
+  `DankoFox/F2PE-Options` (no git remote yet; replace if different). Built
+  artifacts are untracked under `dist-standalone/`; AUR not yet published.

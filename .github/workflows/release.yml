@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    env:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Build standalone binaries (AppImage, .deb, tarball)
+        run: ./packaging/build_in_docker.sh --all
+
+      - name: Build Python wheel and sdist
+        run: |
+          python -m pip install --upgrade build
+          python -m build --outdir dist-python
+
+      - name: List artifacts
+        run: |
+          ls -lh dist-standalone dist-python
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: f2pe-options-${{ github.ref_name }}
+          path: |
+            dist-standalone/f2pe-options-*-linux-x86_64.tar.gz
+            dist-standalone/f2pe-options-*-x86_64.AppImage
+            dist-standalone/f2pe-options_*_amd64.deb
+            dist-python/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist-standalone/f2pe-options-*-linux-x86_64.tar.gz
+            dist-standalone/f2pe-options-*-x86_64.AppImage
+            dist-standalone/f2pe-options_*_amd64.deb
+            dist-python/*
+          generate_release_notes: true
+
+      - name: Publish AUR package (f2pe-options-bin)
+        if: startsWith(github.ref, 'refs/tags/v') && env.AUR_SSH_PRIVATE_KEY != ''
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          TARBALL="$PWD/dist-standalone/f2pe-options-${VERSION}-linux-x86_64.tar.gz"
+          ./packaging/aur/update-aur.sh "${{ github.repository }}" "$VERSION" "$TARBALL"
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<'EOF'
+          Host aur.archlinux.org
+            IdentityFile ~/.ssh/aur
+            User aur
+          EOF
+          chmod 600 ~/.ssh/config
+
+          rm -rf aur-repo
+          if ! git clone ssh://aur@aur.archlinux.org/f2pe-options-bin.git aur-repo; then
+            mkdir aur-repo
+            git -C aur-repo init -b master
+            git -C aur-repo remote add origin ssh://aur@aur.archlinux.org/f2pe-options-bin.git
+          fi
+
+          cp packaging/aur/f2pe-options-bin/PKGBUILD \
+             packaging/aur/f2pe-options-bin/.SRCINFO aur-repo/
+          git -C aur-repo config user.name "DankoFox"
+          git -C aur-repo config user.email "timzek7@gmail.com"
+          git -C aur-repo add PKGBUILD .SRCINFO
+          if git -C aur-repo diff --cached --quiet; then
+            echo "AUR package is already up to date"
+          else
+            git -C aur-repo commit -m "Update to ${VERSION}"
+            git -C aur-repo push origin master
+          fi
