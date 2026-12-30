@@ -543,9 +543,11 @@ class MainWindow(QMainWindow):
         mode_bar.addStretch(1)
         v.addLayout(mode_bar)
 
+        # Globe setup: global params apply to every mode — keep it always visible.
+        v.addWidget(self._build_globe_panel())
+
         self.tabs = QTabWidget()
         v.addWidget(self.tabs, 1)
-        self._build_tab_globe()
         self._build_tab_layout(1)
         self._build_tab_layout(2)
         self._build_tab_steam()
@@ -572,11 +574,12 @@ class MainWindow(QMainWindow):
         self.dot.setStyleSheet('color: %s; font-size: 15px;' % color)
         self.status.setText(text)
 
-    def _build_tab_globe(self):
+    def _build_globe_panel(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 4, 0, 4)
 
-        g1 = QGroupBox('Globe setup (opcode 0x06)')
+        g1 = QGroupBox('Globe setup — applies to every mode (opcode 0x06)')
         grid = QGridLayout(g1)
         self.cb_bulbs = QCheckBox('Bulbs Effect')
         self.sp_bright = QSpinBox(); self.sp_bright.setRange(0, 100); self.sp_bright.setSuffix(' %')
@@ -610,11 +613,14 @@ class MainWindow(QMainWindow):
         lay.addWidget(g1)
 
         g2 = QGroupBox('Other device blocks (read-only)')
-        gl = QGridLayout(g2)
+        gl = QHBoxLayout(g2)
         self.lbl_0b = QLabel('-'); self.lbl_15 = QLabel('-'); self.lbl_18 = QLabel('-')
-        gl.addWidget(QLabel('0x0b:'), 0, 0); gl.addWidget(self.lbl_0b, 0, 1)
-        gl.addWidget(QLabel('0x15 (edit field):'), 1, 0); gl.addWidget(self.lbl_15, 1, 1)
-        gl.addWidget(QLabel('0x18:'), 2, 0); gl.addWidget(self.lbl_18, 2, 1)
+        for lab in (self.lbl_0b, self.lbl_15, self.lbl_18):
+            lab.setStyleSheet('color: #888; font-family: monospace;')
+        gl.addWidget(QLabel('<b>0x0b:</b>')); gl.addWidget(self.lbl_0b); gl.addSpacing(16)
+        gl.addWidget(QLabel('<b>0x15:</b>')); gl.addWidget(self.lbl_15); gl.addSpacing(16)
+        gl.addWidget(QLabel('<b>0x18:</b>')); gl.addWidget(self.lbl_18)
+        gl.addStretch(1)
         lay.addWidget(g2)
         lay.addStretch(1)
 
@@ -624,7 +630,8 @@ class MainWindow(QMainWindow):
                         (self.cb_kd, 'currentIndexChanged')]:
             getattr(wd, sig).connect(self._on_state_edit)
 
-        self.tabs.addTab(w, 'Globe setup')
+        self.globe_panel = w
+        return w
 
     def _build_tab_layout(self, tab):
         """Keyboard & Mouse (tab 1) or Keyboard-only (tab 2) layout editor."""
@@ -928,6 +935,7 @@ class MainWindow(QMainWindow):
     def _set_connected(self, enabled):
         self.connected = enabled
         self.tabs.setEnabled(enabled)
+        self.globe_panel.setEnabled(enabled)
         self.cb_mode.setEnabled(enabled)
         self.btn_mode.setEnabled(enabled)
         self.btn_read.setEnabled(True)  # always allow a manual retry
