@@ -217,6 +217,12 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   (two-column compact grid) since it applies to every mode; tabs reduced to 5
   (Keyboard & Mouse / Keyboard / Steam / Light Setup / Firmware); mode bar +
   globe panel disable when disconnected. Committed `a0a191e` + `ea1caf2`.
+- GUI polish #5 (2026-12-30, UI only): tooltips fixed so hovering labels works
+  too (labels + controls both get the tip; `_FastTooltipStyle` proxy style cuts
+  wake-up delay to 250 ms); globe checkboxes carry their own labels (no
+  duplicate "Label: [ ] Label"); Light Setup spacing evened (groups x=10 w=580
+  on 600 page, 12 px vertical gaps, effect combos widened to 294 px, Restore
+  default full-width at y=447, page 600x486).
 - Next: relax `knob-set` refusal after a live-tested 0x0d RMW write
   (GET 0x0e 01 → modify A → SET, echoing C/B); Steam tab control (needs combo
   item lists); optional GUI polish (redesign layout closer to the original exe,

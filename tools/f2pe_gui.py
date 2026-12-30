@@ -21,12 +21,23 @@ from PySide6.QtGui import QColor, QFont, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
-    QTabWidget, QVBoxLayout, QWidget,
+    QPlainTextEdit, QProgressBar, QProxyStyle, QPushButton, QScrollArea, QSpinBox,
+    QStyle, QTabWidget, QVBoxLayout, QWidget,
 )
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import f2pe  # noqa: E402
+
+
+class _FastTooltipStyle(QProxyStyle):
+    """Show tooltips quickly (Qt default wake-up delay is ~700 ms)."""
+
+    def styleHint(self, hint, option=None, widget=None, returnData=None):
+        if hint == QStyle.StyleHint.SH_ToolTip_WakeUpDelay:
+            return 250
+        if hint == QStyle.StyleHint.SH_ToolTip_FallAsleepDelay:
+            return 50
+        return super().styleHint(hint, option, widget, returnData)
 
 MODE_NAMES = ['eAcloud Layout', 'Keyboard & Mouse Layout', 'Keyboard Layout', 'Steam Layout']
 # Why a gameplay tab is disabled when the controller is in a different mode.
@@ -86,10 +97,10 @@ LIGHT_BUTTONS = [
     (11, 'center', 'Center2', (90, 30, 71, 23), (95, 55, 61)),
 ]
 LIGHT_GROUPS = [
-    ('buttons', 'Click to setup the Light of buttons', (10, 15, 586, 156)),
-    ('fonts', 'Click to setup the Light of Fonts:', (10, 180, 586, 76)),
-    ('side', 'Click to setup the Light of Side', (10, 265, 586, 76)),
-    ('center', 'Click to setup the Light of Center', (10, 350, 586, 76)),
+    ('buttons', 'Click to setup the Light of buttons', (10, 15, 580, 156)),
+    ('fonts', 'Click to setup the Light of Fonts:', (10, 183, 580, 76)),
+    ('side', 'Click to setup the Light of Side', (10, 271, 580, 76)),
+    ('center', 'Click to setup the Light of Center', (10, 359, 580, 76)),
 ]
 
 # Qt key code -> USB HID keyboard usage (page 0x07), for the key recorder.
@@ -515,6 +526,7 @@ class MainWindow(QMainWindow):
         self.status.setStyleSheet('font-weight: bold;')
         top.addWidget(self.status, 1)
         self.btn_read = QPushButton('Read all')
+        self.btn_read.setToolTip('Re-read all settings, layout blocks, lighting colours and firmware info from the controller')
         self.btn_read.clicked.connect(self._schedule_read_all)
         top.addWidget(self.btn_read)
         v.addLayout(top)
@@ -588,26 +600,35 @@ class MainWindow(QMainWindow):
         self.cb_anti = QCheckBox('FX-R+FX-L+START Anti-accidental touch')
         self.cb_sens = QComboBox(); self.cb_sens.addItems(f2pe.SENSITIVITY_NAMES)
         self.cb_kd = QComboBox(); self.cb_kd.addItems(f2pe.KB_DEBOUNCE_NAMES)
-        rows = [
-            (self.cb_bulbs, 'Bulbs Effect', 'Button bulb glow/flash effect'),
-            (self.sp_bright, 'Brightness', 'Button bulb brightness, 0–100'),
-            (self.cb_hid, 'HID Support', 'HID support for Spixxtxxls'),
-            (self.sp_deb, 'Debounce Time', 'Key debounce time in ms'),
-            (self.cb_kd, 'Keyboard Debounce (KD)', 'Knob (KD) debounce — raise to 4–5 ms if a knob is erratic'),
-            (self.cb_sens, 'Sensitivity', 'Knob sensitivity (Default / 1 / 2 / 3)'),
-            (self.cb_anti, 'Anti-accidental touch', 'FX-R+FX-L+START anti-accidental touch'),
-        ]
-        # Two-column compact grid: 4 rows, last row spans both columns.
-        for r, (wd, label, tip) in enumerate(rows):
-            wd.setToolTip(tip)
-            col = r % 2
-            row = r // 2
-            if r == len(rows) - 1:  # last item spans the full width
-                grid.addWidget(QLabel(label + ':'), row, 0)
-                grid.addWidget(wd, row, 1)
-            else:
-                grid.addWidget(QLabel(label + ':'), row, col * 2)
-                grid.addWidget(wd, row, col * 2 + 1)
+        tips = {
+            self.cb_bulbs: 'Button bulb glow/flash effect',
+            self.sp_bright: 'Button bulb brightness, 0–100',
+            self.cb_hid: 'HID support for Spixxtxxls',
+            self.sp_deb: 'Key debounce time in ms',
+            self.cb_kd: 'Knob (KD) debounce — raise to 4–5 ms if a knob is erratic',
+            self.cb_sens: 'Knob sensitivity (Default / 1 / 2 / 3)',
+            self.cb_anti: 'FX-R+FX-L+START anti-accidental touch',
+        }
+        for wd_, tip_ in tips.items():
+            wd_.setToolTip(tip_)
+
+        def add_labeled(row, col, text, wd, tip):
+            """Add a label + control pair; tooltip on BOTH so hovering anywhere works."""
+            lab = QLabel(text + ':')
+            lab.setToolTip(tip)
+            lab.setBuddy(wd)
+            grid.addWidget(lab, row, col)
+            grid.addWidget(wd, row, col + 1)
+
+        # Two-column compact grid: checkboxes carry their own label (no duplicate);
+        # right column = label + control; last row spans the full width.
+        grid.addWidget(self.cb_bulbs, 0, 0, 1, 2)
+        add_labeled(0, 2, 'Brightness', self.sp_bright, tips[self.sp_bright])
+        grid.addWidget(self.cb_hid, 1, 0, 1, 2)
+        add_labeled(1, 2, 'Debounce Time', self.sp_deb, tips[self.sp_deb])
+        add_labeled(2, 0, 'Keyboard Debounce (KD)', self.cb_kd, tips[self.cb_kd])
+        add_labeled(2, 2, 'Sensitivity', self.cb_sens, tips[self.cb_sens])
+        grid.addWidget(self.cb_anti, 3, 0, 1, 4)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
         lay.addWidget(g1)
@@ -615,11 +636,19 @@ class MainWindow(QMainWindow):
         g2 = QGroupBox('Other device blocks (read-only)')
         gl = QHBoxLayout(g2)
         self.lbl_0b = QLabel('-'); self.lbl_15 = QLabel('-'); self.lbl_18 = QLabel('-')
-        for lab in (self.lbl_0b, self.lbl_15, self.lbl_18):
+        block_specs = [
+            ('0x0b', self.lbl_0b, 'Device block 0x0b (read-only, opcode 0x0b)'),
+            ('0x15', self.lbl_15, 'Device edit field (read-only, opcode 0x15)'),
+            ('0x18', self.lbl_18, 'Device block 0x18 (read-only, opcode 0x18)'),
+        ]
+        for i, (op, lab, tip) in enumerate(block_specs):
             lab.setStyleSheet('color: #888; font-family: monospace;')
-        gl.addWidget(QLabel('<b>0x0b:</b>')); gl.addWidget(self.lbl_0b); gl.addSpacing(16)
-        gl.addWidget(QLabel('<b>0x15:</b>')); gl.addWidget(self.lbl_15); gl.addSpacing(16)
-        gl.addWidget(QLabel('<b>0x18:</b>')); gl.addWidget(self.lbl_18)
+            lab.setToolTip(tip)
+            key = QLabel('<b>%s:</b>' % op)
+            key.setToolTip(tip)
+            gl.addWidget(key); gl.addWidget(lab)
+            if i < len(block_specs) - 1:
+                gl.addSpacing(16)
         gl.addStretch(1)
         lay.addWidget(g2)
         lay.addStretch(1)
@@ -711,8 +740,12 @@ class MainWindow(QMainWindow):
             self.sp_hold = QSpinBox(); self.sp_hold.setRange(0, 65535); self.sp_hold.setSuffix(' ms')
             self.cb_rev.setToolTip('Reverse Delay (1<<index): how long a reversed knob waits')
             self.sp_hold.setToolTip('Hold time: how long a knob key press is held (ms)')
-            kth.addWidget(QLabel('Reverse Delay:'), 0, 0); kth.addWidget(self.cb_rev, 0, 1)
-            kth.addWidget(QLabel('Hold time:'), 1, 0); kth.addWidget(self.sp_hold, 1, 1)
+            for txt, wd in (('Reverse Delay:', self.cb_rev), ('Hold time:', self.sp_hold)):
+                lb = QLabel(txt)
+                lb.setToolTip(wd.toolTip())
+                lb.setBuddy(wd)
+                row = kth.rowCount()
+                kth.addWidget(lb, row, 0); kth.addWidget(wd, row, 1)
             lay.addWidget(ktg)
             self.cb_rev.currentIndexChanged.connect(self._on_state_edit)
             self.sp_hold.valueChanged.connect(self._on_state_edit)
@@ -724,8 +757,10 @@ class MainWindow(QMainWindow):
 
         btn_row = QHBoxLayout()
         b_apply = QPushButton('Apply changes')
+        b_apply.setToolTip('Send this tab\'s layout block to the controller (SET 0x0d, verified by readback)')
         b_apply.clicked.connect(lambda: self._apply_block(tab))
         b_def = QPushButton('Restore defaults for this tab')
+        b_def.setToolTip('Restore the default button/key mapping for this tab (opcode 0x0f)')
         b_def.clicked.connect(lambda: self._restore_clicked(tab))
         btn_row.addWidget(b_apply); btn_row.addWidget(b_def); btn_row.addStretch(1)
         lay.addLayout(btn_row)
@@ -809,11 +844,18 @@ class MainWindow(QMainWindow):
     def _build_tab_light(self):
         """Light Setup tab mirroring the original exe form geometry (FUN_140032530)."""
         page = QWidget()
-        page.setFixedSize(600, 575)
+        page.setFixedSize(600, 486)
+        group_tips = {
+            'buttons': 'Colours for the buttons (VOL-L / START / VOL-R, BT-A..D, FX-L/FX-R). Click a swatch to pick a colour.',
+            'fonts': 'Colour of the text/background ("All 8 lights") behind the button labels.',
+            'side': 'Colours of the side LEDs — Left/Right for solid modes, ↖↙↗↘ for gradient modes.',
+            'center': 'Colours of the two center LEDs (Center1 / Center2).',
+        }
         groups = {}
         for key, title, geom in LIGHT_GROUPS:
             g = QGroupBox(title, page)
             g.setGeometry(*geom)
+            g.setToolTip(group_tips.get(key, ''))
             groups[key] = g
 
         # swatch buttons + colour bars, at the original positions
@@ -846,10 +888,13 @@ class MainWindow(QMainWindow):
         for idx, (key, text) in enumerate(combo_specs):
             g = groups[key]
             lb = QLabel(text, g)
-            lb.setGeometry(270, 17, 306, 16)
+            lb.setGeometry(270, 17, 294, 16)
+            lb.setToolTip('Lighting effect for %s (opcode 0x17)' % key)
             cb = QComboBox(g)
-            cb.setGeometry(270, 35, 266, 22)
+            cb.setGeometry(270, 35, 294, 22)
             cb.addItems(f2pe.EFFECT_NAMES[idx][1])
+            cb.setToolTip('Lighting effect for %s — options: %s'
+                          % (key, ', '.join(f2pe.EFFECT_NAMES[idx][1])))
             cb.currentIndexChanged.connect(self._on_light_mode_edit)
             lb.show(); cb.show()
             self.light_combos.append(cb)
@@ -864,7 +909,8 @@ class MainWindow(QMainWindow):
         self._update_side_widgets(0)
 
         self.btn_rgb_default = QPushButton('Restore default', page)
-        self.btn_rgb_default.setGeometry(391, 538, 205, 23)
+        self.btn_rgb_default.setGeometry(10, 447, 580, 26)
+        self.btn_rgb_default.setToolTip('Restore the lighting colours to the firmware defaults (opcode 0x0f 0xff)')
         self.btn_rgb_default.clicked.connect(lambda: self._restore_clicked(0xff))
         self.btn_rgb_default.show()
 
@@ -882,8 +928,11 @@ class MainWindow(QMainWindow):
         g = QGroupBox('Firmware update (.skystar container or raw .bin)')
         gl = QGridLayout(g)
         self.ed_fw = QLineEdit()
+        self.ed_fw.setToolTip('Path to a .skystar firmware container or a raw .bin image')
         b_browse = QPushButton('Browse…'); b_browse.clicked.connect(self._browse_fw)
+        b_browse.setToolTip('Choose a firmware file (.skystar or .bin)')
         b_info = QPushButton('Preview (dry-run)'); b_info.clicked.connect(self._fw_preview)
+        b_info.setToolTip('Inspect the firmware file offline: version, length, checksum — nothing is sent to the device')
         gl.addWidget(QLabel('File:'), 0, 0); gl.addWidget(self.ed_fw, 0, 1); gl.addWidget(b_browse, 0, 2)
         gl.addWidget(b_info, 1, 2)
         self.lbl_fw = QLabel('No file loaded. Flashing is only possible with explicit '
@@ -897,6 +946,7 @@ class MainWindow(QMainWindow):
         h = QVBoxLayout(g2)
         self.fw_progress = QProgressBar(); self.fw_progress.setRange(0, 100); self.fw_progress.setValue(0)
         self.btn_flash = QPushButton('Flash firmware…')
+        self.btn_flash.setToolTip('Flash the loaded firmware image to the controller (asks for confirmation; refuses same-version unless confirmed)')
         self.btn_flash.clicked.connect(self._on_flash_clicked)
         self.lbl_flash_stage = QLabel('-')
         h.addWidget(self.fw_progress); h.addWidget(self.lbl_flash_stage); h.addWidget(self.btn_flash)
@@ -1376,6 +1426,7 @@ class MainWindow(QMainWindow):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName('f2pe-gui')
+    app.setStyle(_FastTooltipStyle())
     w = MainWindow()
     w.show()
     sys.exit(app.exec())

@@ -672,3 +672,9 @@ Still open / lower priority:
   (two-column compact grid) since it applies to every mode; tabs reduced to 5
   (Keyboard & Mouse / Keyboard / Steam / Light Setup / Firmware); mode bar +
   globe panel disable when disconnected. Committed `a0a191e` + `ea1caf2`.
+- 2026-12-30 (GUI polish #5, UI only): tooltips fixed so hovering labels works
+  too (labels + controls both get the tip; `_FastTooltipStyle` proxy style cuts
+  wake-up delay to 250 ms); globe checkboxes carry their own labels (no
+  duplicate "Label: [ ] Label"); Light Setup spacing evened (groups x=10 w=580
+  on 600 page, 12 px vertical gaps, effect combos widened to 294 px, Restore
+  default full-width at y=447, page 600x486).
