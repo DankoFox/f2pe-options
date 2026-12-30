@@ -318,6 +318,8 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   `makepkg --printsrcinfo`. AUR files in `packaging/aur/` (`PKGBUILD.in`,
   `.SRCINFO.in`, `update-aur.sh` -> `f2pe-options-bin/`), GitHub Actions
   `.github/workflows/release.yml` on tag `v*` creates a GitHub Release and
-  optionally pushes AUR with `AUR_SSH_PRIVATE_KEY`. GitHub repo URL default
-  `DankoFox/F2PE-Options` (no git remote yet; replace if different). Built
-  artifacts are untracked under `dist-standalone/`; AUR not yet published.
+  optionally pushes AUR with `AUR_SSH_PRIVATE_KEY`. GitHub repo is
+  `DankoFox/f2pe-options` (origin is `git@github.com:DankoFox/f2pe-options.git`);
+  release `v0.1.0` is published and the committed AUR PKGBUILD/SRCINFO point at
+  its tarball (sha256 `24285c19...`). Built artifacts are untracked under
+  `dist-standalone/`; AUR not yet published.

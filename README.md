@@ -345,11 +345,11 @@ The workflow renders `PKGBUILD`/`.SRCINFO` from the release tarball using
 `packaging/aur/update-aur.sh` and pushes to
 `ssh://aur@aur.archlinux.org/f2pe-options-bin.git`.
 
-Manual AUR publish (replace `DankoFox/F2PE-Options` with your GitHub
+Manual AUR publish (replace `DankoFox/f2pe-options` with your GitHub
 `owner/repo` if different):
 
 ```sh
-./packaging/aur/update-aur.sh DankoFox/F2PE-Options 0.1.0
+./packaging/aur/update-aur.sh DankoFox/f2pe-options 0.1.0
 git clone ssh://aur@aur.archlinux.org/f2pe-options-bin.git /tmp/f2pe-options-bin \
   || { mkdir /tmp/f2pe-options-bin && cd /tmp/f2pe-options-bin && git init -b master \
        && git remote add origin ssh://aur@aur.archlinux.org/f2pe-options-bin.git && cd -; }
