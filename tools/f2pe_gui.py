@@ -16,7 +16,7 @@ import queue
 import sys
 import time
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
@@ -329,6 +329,11 @@ class DeviceWorker(QThread):
             self._open()
         return self._read_all()
 
+    def op_close(self):
+        self.close_device()
+        self.vid = self.pid = self.mode = None
+        return True
+
     def op_set_state(self, d):
         dev = self._ensure_dev()
         payload = f2pe.build_state(d)
@@ -468,6 +473,9 @@ class MainWindow(QMainWindow):
         self.loading = False
         self.pending_state = False
         self.flashing = False
+        self.connected = False          # vendor channel open + populated
+        self._reconnecting = False       # true during mode switch / flash (skip auto-close)
+        self._silent = set()             # rids whose failure must not pop a dialog
         self.worker = DeviceWorker()
         self.worker.done.connect(self._on_done)
         self.worker.failed.connect(self._on_failed)
@@ -475,7 +483,13 @@ class MainWindow(QMainWindow):
         self.worker.start()
 
         self._build_ui()
+        self._set_connected(False)
         self._schedule_read_all()
+
+        # poll for (un)plug and mode changes; auto-connect when the controller appears
+        self._detect_timer = QTimer(self)
+        self._detect_timer.timeout.connect(self._poll_detect)
+        self._detect_timer.start(1000)
 
     # ---------- UI construction
     def _build_ui(self):
@@ -785,22 +799,62 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(w, 'Firmware')
 
     # ---------- worker plumbing
-    def _submit(self, name, *args, cb=None, **kw):
-        self.worker.submit(name, cb, *args, **kw)
+    def _submit(self, name, *args, cb=None, silent=False, **kw):
+        rid = self.worker.submit(name, cb, *args, **kw)
+        if silent:
+            self._silent.add(rid)
+        return rid
 
     def _on_done(self, rid, res):
+        self._silent.discard(rid)
         cb = self.worker._cbs.pop(rid, None)
         if cb:
             cb(res)
 
     def _on_failed(self, rid, msg):
+        silent = rid in self._silent
+        self._silent.discard(rid)
         cb = self.worker._cbs.pop(rid, None)
         self.log_line('ERROR: ' + msg)
+        if self._reconnecting:
+            self._reconnecting = False
         if self.flashing:
             self._flash_finished(False, msg)
-        QMessageBox.warning(self, 'F2PE', msg)
+        if not silent:
+            QMessageBox.warning(self, 'F2PE', msg)
         if cb is None and self.state is None:
             self.status.setText('Not connected — ' + msg)
+            self._set_connected(False)
+
+    def _set_connected(self, enabled):
+        self.connected = enabled
+        self.tabs.setEnabled(enabled)
+        self.btn_read.setEnabled(True)  # always allow a manual retry
+
+    def _poll_detect(self):
+        """Periodically watch the USB bus: auto-connect on plug-in, disable the
+        UI on unplug, and re-read when the controller changes mode."""
+        if self.flashing or self._reconnecting:
+            return
+        try:
+            path, vid, pid, product = f2pe.find_vendor_hidraw_info()
+        except Exception:
+            path = None
+        if path:
+            if not self.connected:
+                self.status.setText('Controller detected — connecting…')
+                self._submit('read_all', cb=self._on_bundle, silent=True)
+            else:
+                # device already open: detect a mode/identity change and re-read
+                w = self.worker
+                if (vid, pid) != (w.vid, w.pid):
+                    self.status.setText('Controller changed mode — re-reading…')
+                    self._submit('read_all', cb=self._on_bundle, silent=True)
+        else:
+            if self.connected:
+                self.status.setText('Not connected — waiting for controller…')
+                self._set_connected(False)
+                self._submit('close', silent=True)
 
     def log_line(self, text):
         self.log.appendPlainText(time.strftime('%H:%M:%S ') + text)
@@ -813,6 +867,7 @@ class MainWindow(QMainWindow):
     def _on_bundle(self, b):
         if not isinstance(b, dict):
             return
+        self._set_connected(True)
         self.version = b.get('version')
         mode = b.get('mode')
         vid, pid = b.get('vid'), b.get('pid')
@@ -1070,9 +1125,11 @@ class MainWindow(QMainWindow):
                                 ) != QMessageBox.StandardButton.Yes:
             return
         self.log_line('0x0c SET %02x (%s) — waiting for re-enumeration…' % (val, MODE_NAMES[val]))
+        self._reconnecting = True
         self._submit('set_mode', val, cb=self._on_mode_done)
 
     def _on_mode_done(self, b):
+        self._reconnecting = False
         if isinstance(b, dict) and b.get('reconnected'):
             self._on_bundle(b)
             req = b.get('requested')
