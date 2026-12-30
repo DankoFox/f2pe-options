@@ -17,7 +17,8 @@ import sys
 import time
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QStandardItem, QStandardItemModel
+from PySide6.QtGui import (QBrush, QColor, QFont, QLinearGradient, QPainter, QPen,
+                           QStandardItem, QStandardItemModel)
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
@@ -461,6 +462,8 @@ class SwatchButton(QPushButton):
         super().__init__(name)
         self.idx = idx
         self.bar = None
+        self.color = QColor(0, 0, 0)
+        self.extra_tip = ''
         self.setToolTip('Light: %s (swatch k=%d)' % (name, idx))
         f = QFont()
         f.setPointSize(8)
@@ -473,11 +476,57 @@ class SwatchButton(QPushButton):
         c = QColor.fromHsvF(max(0.0, min(1.0, (h + 1.0) / 360.0)), s, v)
         if not c.isValid():
             c = QColor(0, 0, 0)
+        self.color = c
         if self.bar is not None:
             self.bar.setStyleSheet('background-color: rgb(%d, %d, %d); '
                                    'border: 1px solid #333;' % (c.red(), c.green(), c.blue()))
-        self.setToolTip('%s: HSV(%.0f° %.2f %.2f)  #%02x%02x%02x'
-                        % (f2pe.SWATCH_NAMES[self.idx], h, s, v, c.red(), c.green(), c.blue()))
+        self.setToolTip('%s%s: HSV(%.0f° %.2f %.2f)  #%02x%02x%02x'
+                        % (f2pe.SWATCH_NAMES[self.idx], self.extra_tip, h, s, v,
+                           c.red(), c.green(), c.blue()))
+
+
+class SideLightDiagram(QWidget):
+    """V-shaped side-light preview following the controller outline:
+    left bar '\\' and right bar '/'. Swatch buttons sit on the bar ends in
+    gradient mode or the bar centres in solid mode, and the bars show the live
+    colours so the side-light effect is immediately visible."""
+
+    W, H = 300, 118
+    LEFT = (32, 12, 118, 96)     # x0,y0 (upper-outer) -> x1,y1 (lower-inner)
+    RIGHT = (182, 96, 268, 12)   # x0,y0 (lower-inner) -> x1,y1 (upper-outer)
+
+    def __init__(self, swatches, parent=None):
+        super().__init__(parent)
+        self.swatches = swatches
+        self.gradient = False
+        self.setFixedSize(self.W, self.H)
+
+    def set_gradient(self, on):
+        self.gradient = bool(on)
+        self.update()
+
+    def _col(self, k):
+        return self.swatches[k].color
+
+    def paintEvent(self, _ev):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        cap = Qt.PenCapStyle.RoundCap
+        # faint rails (visible even when a colour is black)
+        p.setPen(QPen(QColor('#4a4a4a'), 18, Qt.PenStyle.SolidLine, cap))
+        for (x0, y0, x1, y1) in (self.LEFT, self.RIGHT):
+            p.drawLine(x0, y0, x1, y1)
+        if self.gradient:
+            # left bar: Left0 (top) -> Left1 (bottom); right bar: Right1 (bottom) -> Right0 (top)
+            specs = [(self.LEFT, 14, 15), (self.RIGHT, 17, 16)]
+        else:
+            specs = [(self.LEFT, 8, 8), (self.RIGHT, 9, 9)]
+        for (x0, y0, x1, y1), k0, k1 in specs:
+            g = QLinearGradient(x0, y0, x1, y1)
+            g.setColorAt(0.0, self._col(k0))
+            g.setColorAt(1.0, self._col(k1))
+            p.setPen(QPen(QBrush(g), 12, Qt.PenStyle.SolidLine, cap))
+            p.drawLine(x0, y0, x1, y1)
 
 
 # ------------------------------------------------------------------ main window
@@ -910,18 +959,27 @@ class MainWindow(QMainWindow):
         fonts_left = hrow((7,))
         center_left = hrow((10, 11), 16)
 
-        # side: solid modes show Left/Right, gradient modes show the 4 directions;
-        # hide the inactive set so only one occupies layout space at a time.
-        side_left = QWidget()
-        sl = QHBoxLayout(side_left)
-        sl.setContentsMargins(0, 0, 0, 0)
-        sl.setSpacing(12)
-        solid_box = hrow((8, 9), 16)
-        grad_box = hrow((14, 15, 16, 17), 8)
-        sl.addWidget(solid_box)
-        sl.addWidget(grad_box)
-        self.side_solid_widgets = [solid_box]
-        self.side_grad_widgets = [grad_box]
+        # side: a V-shaped diagram of the controller outline. Solid modes show
+        # Left/Right on the bar centres; gradient modes show the 4 control
+        # points at the bar ends (Left0/Left1 on '\', Right0/Right1 on '/').
+        for k, tip in ((8, ' — left side bar of the V (solid)'),
+                       (9, ' — right side bar of the V (solid)'),
+                       (14, ' — left side bar, upper end (gradient)'),
+                       (15, ' — left side bar, lower/inner end (gradient)'),
+                       (16, ' — right side bar, upper end (gradient)'),
+                       (17, ' — right side bar, lower/inner end (gradient)')):
+            self.swatches[k].extra_tip = tip
+        side_left = SideLightDiagram(self.swatches)
+        self.side_diagram = side_left
+        pos_grad = {14: (5, 0), 15: (91, 74), 16: (241, 0), 17: (155, 74)}
+        pos_solid = {8: (48, 35), 9: (198, 35)}
+        for k, (px, py) in {**pos_grad, **pos_solid}.items():
+            pair = pairs[k]
+            pair.setParent(side_left)
+            pair.move(px, py)
+            pair.show()
+        self.side_solid_widgets = [pairs[8], pairs[9]]
+        self.side_grad_widgets = [pairs[14], pairs[15], pairs[16], pairs[17]]
 
         left_by_key = {'buttons': btn_left, 'fonts': fonts_left,
                        'side': side_left, 'center': center_left}
@@ -1283,6 +1341,7 @@ class MainWindow(QMainWindow):
             fl = self.lighting[sub]
             if 3 * g + 2 < len(fl):
                 b.set_hsv(fl[3 * g], fl[3 * g + 1], fl[3 * g + 2])
+        self.side_diagram.update()
 
     def _populate_light_mode(self, raw):
         if len(raw) != 4:
@@ -1304,6 +1363,7 @@ class MainWindow(QMainWindow):
             wd.setVisible(solid)
         for wd in self.side_grad_widgets:
             wd.setVisible(not solid)
+        self.side_diagram.set_gradient(not solid)
 
     def _on_light_mode_edit(self, *_):
         if self.loading or self.lighting_mode is None:
@@ -1344,6 +1404,7 @@ class MainWindow(QMainWindow):
             g = k - sub * 4
             fl = self.lighting[sub]
             self.swatches[k].set_hsv(fl[3 * g], fl[3 * g + 1], fl[3 * g + 2])
+        self.side_diagram.update()
 
     # ---------- mode switch / restore
     def _on_mode_clicked(self):
