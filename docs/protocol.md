@@ -31,8 +31,10 @@ done
 The control node is the one whose report descriptor is
 `06 00 ff 09 01 a1 01 19 01 29 40 15 00 26 ff 00 75 08 95 40 81 00 19 01 29 40 91 00 c0`.
 
-In **Keyboard & Mouse mode** the device re-enumerates as `0E8F:1224` (capture
-addr5; README mentioned both 1223 and 1224 — captures say 1224). It reboots on
+In **Keyboard & Mouse mode** the device re-enumerates as `0E8F:1223` (capture
+addr5; README line 4/action-log say 1223 — README line 18's "1224" is a typo;
+confirmed by a live Linux test). Keyboard-only mode is likely `0E8F:1224`
+(tentative). It reboots on
 mode switch and after flashing.
 
 ## 2. Frame format (64 bytes, EP 0x02 / EP 0x81)
@@ -123,7 +125,7 @@ Verified: 5001/5001 poll requests, 148/148 config writes (incl. 6 handshake pkt1
   | capture addr | wall time | R | C |
   |---|---|---|---|
   | 2 | config-merged t=9.062 | `fd41aac4a7da6062cca87ac4d447b7fe` | `d8ee9ab15d061e62a12d877f833e6100` |
-  | 5 (0E8F:1224 K&M) | t=2714.717 | `0121690a6a6e2a0ecd3e109aab5ec18f` | `65fec67fa64881f78dd86950948d05f2` |
+  | 5 (0E8F:1223 K&M) | t=2714.717 | `0121690a6a6e2a0ecd3e109aab5ec18f` | `65fec67fa64881f78dd86950948d05f2` |
   | 6 (back in eAcloud) | t=4393.062 | `7331e9dae793ca5e23c3c603aa0f8620` | `27989ca358637b9e58b3cb800a356d57` |
   | 7 (post-flash reboot, flash.pcapng t=52.008) | — | `be50adcd735b4709e3ea45527ef6c51e` | `da90465e6c973dc9aad683a7798b8ad9` |
 
@@ -168,7 +170,7 @@ Timeline of the config capture (wall clock, config-merged t=0 at 14:14:14.67):
 - 14:34:18 fonts light Close → op 0x17 `00 01 03 01`
 - 14:45:57..14:46:06 lighting mode ops
 - 14:46:55..14:51:29 combo walks (sensitivity/KD) → op 0x06 bursts
-- 14:59:28 mode switch to K&M → op 0x0c `01` on addr2, device reboots → addr5 (0E8F:1224)
+- 14:59:28 mode switch to K&M → op 0x0c `01` on addr2, device reboots → addr5 (0E8F:1223)
 - 15:00:31..15:12:49 knob-map writes → op 0x0d (7 writes)
 - 15:27:26 switch back to eAcloud → op 0x0c `00` on addr5; reboot → addr6 (1CCF:1014)
 - 15:34:37..15:35:38 light colors → op 0x11 5-frame bursts (6 colors = 30 writes)
@@ -507,7 +509,7 @@ Still open / lower priority:
    now fully mapped, see §4.)
 3. The 12-byte token's generation rule (opaque, RMW echo back); tab1
    A[11..15] meanings (firmware-owned, echo back).
-4. Check 0E8F:1224 K&M mode has the same vendor control channel on Linux
+4. Check 0E8F:1223 K&M mode has the same vendor control channel on Linux
    (not yet tested live).
 5. `.cyacd2` support (alternative Cypress PSoC bootloader format in the
    dialog filter) — not captured, unknown handling in the exe.
@@ -625,3 +627,9 @@ Still open / lower priority:
   Start+FX-L+FX-R+BT-A for 3 s to return to eAcloud". Physical mode combos
   (hold >3 s): BT-A=eAcloud, BT-B=K&M, BT-C=Keyboard, BT-D=Steam;
   Start+FX-L+FX-R alone shows current mode.
+- 2026-12-30 (K&M PID correction): `MODE_BY_PID` K&M/Keyboard PIDs were swapped.
+  Keyboard & Mouse re-enumerates as `0E8F:1223` (README line 4 + action log +
+  live test; README line 18's "1224" and the earlier §2/session-table notes were
+  a typo). Corrected to 1CCF:1014=0 / 0E8F:1223=1 / 0E8F:1224=2 (Keyboard-only,
+  tentative) / 054C:05C4=3 (Steam). Fixed §2, session-key table, mode-switch
+  timeline, and AGENTS.md. Commit `980f93b`.

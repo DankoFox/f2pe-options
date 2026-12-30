@@ -45,7 +45,7 @@ itself. See `docs/protocol.md` for the authoritative protocol specification.
   `flash.pcapng` (127 MB, 15:40:29+), `action-log-merged.txt` (timeline),
   `write-timeline.txt` (every non-poll write). t=0 of config-merged =
   14:14:14.67. Device address history: addr2 = 1CCF:1014 eAcloud (until
-  t≈2714) → addr5 = 0E8F:1224 Keyboard&Mouse → addr6 = 1CCF:1014 → addr7 =
+  t≈2714) → addr5 = 0E8F:1223 Keyboard&Mouse (README line 18's "1224" is a typo; action log + live test confirm 1223) → addr6 = 1CCF:1014 → addr7 =
   1CCF:1014 post-flash. Capture wall clock lags the action log by ~1–2 s.
 
 ## Layout
@@ -207,7 +207,7 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   item lists); optional GUI polish.
 - Remaining lower-priority questions: Steam tab combo item lists/digital knob
   combo names, 0x0b/0x18 blocks, 0x14/0x15 edit ids, `.cyacd2`,
-  0E8F:1224 K&M channel on Linux.
+  0E8F:1223 K&M channel on Linux.
 - Firmware RE (decrypted `work/flash_img.bin`, ARM Cortex-M3/M4 in Ghidra):
   command dispatcher `FUN_00007c70`, lighting storage `DAT_00008490 + sub*0x30`
   (Left0/Left1 @ +0xA8/+0xB4, Right0/Right1 @ +0xC0/+0xCC; mode bytes +0x120/
@@ -223,8 +223,8 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   (`Device.set_noreply`) since the device reboots/re-enumerates (old code
   raised `OSError: [Errno 5] EIO` on the reply read). `find_vendor_hidraw_info()`
   returns (path, vid, pid); GUI detects the current mode from VID:PID
-  (`MODE_BY_PID` 1CCF:1014=0 / 0E8F:1224=1 / 0E8F:1223=2 / **054C:05C4=3 Steam =
-  DualShock 4 spoof**; Keyboard-only 1223 still tentative), shows `mode +
+  (`MODE_BY_PID` 1CCF:1014=0 / 0E8F:1223=1 / 0E8F:1224=2 / **054C:05C4=3 Steam =
+  DualShock 4 spoof**; Keyboard-only 1224 still tentative), shows `mode +
   %04X:%04X` in the status bar, sets the
   mode combo, and auto-reconnects after a switch. Verified offscreen: status
   `eAcloud Layout 1CCF:1014`, cb_mode index 0, worker mode 0.
