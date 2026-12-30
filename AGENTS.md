@@ -220,9 +220,11 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
 - GUI polish #5 (2026-12-30, UI only): tooltips fixed so hovering labels works
   too (labels + controls both get the tip; `_FastTooltipStyle` proxy style cuts
   wake-up delay to 250 ms); globe checkboxes carry their own labels (no
-  duplicate "Label: [ ] Label"); Light Setup spacing evened (groups x=10 w=580
-  on 600 page, 12 px vertical gaps, effect combos widened to 294 px, Restore
-  default full-width at y=447, page 600x486).
+  duplicate "Label: [ ] Label"); Light Setup tab re-laid out with Qt layouts
+  (no absolute geometry): 590–620 px column centred in the scroll area, groups
+  full width with 16 px inner margins, 12 px vertical spacing, buttons rows
+  centred, effect combos right-aligned at 250 px, Restore default full-width
+  under the groups; labels/tips on all groups/controls.
 - Next: relax `knob-set` refusal after a live-tested 0x0d RMW write
   (GET 0x0e 01 → modify A → SET, echoing C/B); Steam tab control (needs combo
   item lists); optional GUI polish (redesign layout closer to the original exe,

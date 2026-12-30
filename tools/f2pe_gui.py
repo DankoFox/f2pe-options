@@ -74,33 +74,32 @@ KNOB_TAB_HELP = (
     'as a mouse axis. Axis picks Mouse X-axis or Mouse Y-axis for each knob; Reverse '
     'flips the direction of that axis.'
 )
-# Original exe Light Setup tab layout (geometry from FUN_140032530 setupUi):
-# k, group, text, button (x, y, w, h) and colour-bar (x, y, w) in group coords.
+# Light Setup tab swatches: k (swatch index), group, label.
 LIGHT_BUTTONS = [
-    (12, 'buttons', 'VOL-L', (15, 30, 51, 23), (25, 55, 31)),
-    (6, 'buttons', 'START', (95, 30, 51, 23), (105, 55, 31)),
-    (13, 'buttons', 'VOL-R', (180, 30, 51, 23), (190, 55, 31)),
-    (0, 'buttons', 'BT-A', (15, 70, 51, 23), (25, 95, 31)),
-    (1, 'buttons', 'BT-B', (70, 70, 51, 23), (80, 95, 31)),
-    (2, 'buttons', 'BT-C', (125, 70, 51, 23), (135, 95, 31)),
-    (3, 'buttons', 'BT-D', (180, 70, 51, 23), (190, 95, 31)),
-    (4, 'buttons', 'FX-L', (40, 110, 51, 23), (50, 135, 31)),
-    (5, 'buttons', 'FX-R', (130, 110, 51, 23), (140, 135, 31)),
-    (7, 'fonts', 'All 8 lights', (10, 30, 221, 23), (15, 55, 211)),
-    (8, 'side', 'Left', (15, 30, 79, 23), (18, 55, 73)),
-    (9, 'side', 'Right', (135, 30, 81, 23), (138, 55, 73)),
-    (14, 'side', '\u2196', (15, 30, 46, 23), (20, 55, 36)),    # Left0  ↖
-    (15, 'side', '\u2199', (65, 30, 46, 23), (70, 55, 36)),    # Left1  ↙
-    (16, 'side', '\u2197', (135, 30, 46, 23), (140, 55, 36)),  # Right0 ↗
-    (17, 'side', '\u2198', (185, 30, 46, 23), (190, 55, 36)),  # Right1 ↘
-    (10, 'center', 'Center1', (15, 30, 71, 23), (20, 55, 61)),
-    (11, 'center', 'Center2', (90, 30, 71, 23), (95, 55, 61)),
+    (12, 'buttons', 'VOL-L'),
+    (6, 'buttons', 'START'),
+    (13, 'buttons', 'VOL-R'),
+    (0, 'buttons', 'BT-A'),
+    (1, 'buttons', 'BT-B'),
+    (2, 'buttons', 'BT-C'),
+    (3, 'buttons', 'BT-D'),
+    (4, 'buttons', 'FX-L'),
+    (5, 'buttons', 'FX-R'),
+    (7, 'fonts', 'All 8 lights'),
+    (8, 'side', 'Left'),
+    (9, 'side', 'Right'),
+    (14, 'side', '\u2196'),    # Left0  ↖
+    (15, 'side', '\u2199'),    # Left1  ↙
+    (16, 'side', '\u2197'),    # Right0 ↗
+    (17, 'side', '\u2198'),    # Right1 ↘
+    (10, 'center', 'Center1'),
+    (11, 'center', 'Center2'),
 ]
 LIGHT_GROUPS = [
-    ('buttons', 'Click to setup the Light of buttons', (10, 15, 580, 156)),
-    ('fonts', 'Click to setup the Light of Fonts:', (10, 183, 580, 76)),
-    ('side', 'Click to setup the Light of Side', (10, 271, 580, 76)),
-    ('center', 'Click to setup the Light of Center', (10, 359, 580, 76)),
+    ('buttons', 'Click to setup the Light of buttons'),
+    ('fonts', 'Click to setup the Light of Fonts:'),
+    ('side', 'Click to setup the Light of Side'),
+    ('center', 'Click to setup the Light of Center'),
 ]
 
 # Qt key code -> USB HID keyboard usage (page 0x07), for the key recorder.
@@ -842,83 +841,141 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(w, 'Steam')
 
     def _build_tab_light(self):
-        """Light Setup tab mirroring the original exe form geometry (FUN_140032530)."""
+        """Light Setup tab: same groups, labels and swatches as the original app,
+        laid out with layouts so margins/spacing are even, rows are centred and
+        the column stays centred as the window resizes."""
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
+
         page = QWidget()
-        page.setFixedSize(600, 486)
+        page.setMinimumWidth(590)
+        page.setMaximumWidth(620)
+        page_lay = QVBoxLayout(page)
+        page_lay.setContentsMargins(18, 14, 18, 14)
+        page_lay.setSpacing(12)
+
         group_tips = {
             'buttons': 'Colours for the buttons (VOL-L / START / VOL-R, BT-A..D, FX-L/FX-R). Click a swatch to pick a colour.',
             'fonts': 'Colour of the text/background ("All 8 lights") behind the button labels.',
             'side': 'Colours of the side LEDs — Left/Right for solid modes, ↖↙↗↘ for gradient modes.',
             'center': 'Colours of the two center LEDs (Center1 / Center2).',
         }
-        groups = {}
-        for key, title, geom in LIGHT_GROUPS:
-            g = QGroupBox(title, page)
-            g.setGeometry(*geom)
-            g.setToolTip(group_tips.get(key, ''))
-            groups[key] = g
 
-        # swatch buttons + colour bars, at the original positions
+        # ---- swatch buttons, each with its colour bar underneath
         self.swatches = [None] * 18
         self.swatch_bars = {}
-        for k, grp, text, (bx, by, bw, bh), (lx, ly, lw) in LIGHT_BUTTONS:
-            g = groups[grp]
+        pairs = {}
+        widths = {7: 220, 10: 72, 11: 72}   # wide "All 8 lights", wider Center1/2
+        for k, grp, text in LIGHT_BUTTONS:
             b = SwatchButton(k, text)
-            b.setParent(g)
-            b.setGeometry(bx, by, bw, bh)
+            w = widths.get(k, 54)
+            b.setFixedSize(w, 24)
             b.clicked.connect(lambda _c=False, idx=k: self._on_swatch_clicked(idx))
-            bar = QLabel(g)
-            bar.setGeometry(lx, ly, lw, 10)
+            bar = QLabel()
+            bar.setFixedSize(210 if w > 100 else w - 16, 10)
             bar.setStyleSheet('background-color: rgb(0, 0, 0); border: 1px solid #333;')
             bar.setToolTip(f2pe.SWATCH_NAMES[k])
             b.bar = bar
-            b.show(); bar.show()
+            pair = QWidget()
+            pv = QVBoxLayout(pair)
+            pv.setContentsMargins(0, 0, 0, 0)
+            pv.setSpacing(4)
+            pv.addWidget(b, 0, Qt.AlignHCenter)
+            pv.addWidget(bar, 0, Qt.AlignHCenter)
+            pairs[k] = pair
             self.swatches[k] = b
             self.swatch_bars[k] = bar
 
-        # effect combos; self.light_combos order = 0x16 byte order:
-        # 0 fonts, 1 buttons/START, 2 side, 3 center
-        combo_specs = [
-            ('fonts', 'Light of fonts effect:'),
-            ('buttons', 'Light of START button effect:'),
-            ('side', 'Light of side effect:'),
-            ('center', 'Light of center effect:'),
-        ]
-        self.light_combos = []
-        for idx, (key, text) in enumerate(combo_specs):
-            g = groups[key]
-            lb = QLabel(text, g)
-            lb.setGeometry(270, 17, 294, 16)
+        def hrow(keys, spacing=12):
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(spacing)
+            h.addStretch(1)
+            for k in keys:
+                h.addWidget(pairs[k])
+            h.addStretch(1)
+            return row
+
+        # buttons: three rows, centred over each other
+        btn_left = QWidget()
+        bl = QVBoxLayout(btn_left)
+        bl.setContentsMargins(0, 0, 0, 0)
+        bl.setSpacing(6)
+        bl.addWidget(hrow((12, 6, 13), 14))     # VOL-L  START  VOL-R
+        bl.addWidget(hrow((0, 1, 2, 3), 10))    # BT-A  BT-B  BT-C  BT-D
+        bl.addWidget(hrow((4, 5), 16))          # FX-L  FX-R
+
+        fonts_left = hrow((7,))
+        center_left = hrow((10, 11), 16)
+
+        # side: solid modes show Left/Right, gradient modes show the 4 directions;
+        # hide the inactive set so only one occupies layout space at a time.
+        side_left = QWidget()
+        sl = QHBoxLayout(side_left)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(12)
+        solid_box = hrow((8, 9), 16)
+        grad_box = hrow((14, 15, 16, 17), 8)
+        sl.addWidget(solid_box)
+        sl.addWidget(grad_box)
+        self.side_solid_widgets = [solid_box]
+        self.side_grad_widgets = [grad_box]
+
+        left_by_key = {'buttons': btn_left, 'fonts': fonts_left,
+                       'side': side_left, 'center': center_left}
+        effect_by_key = {
+            'buttons': (1, 'Light of START button effect:'),
+            'fonts': (0, 'Light of fonts effect:'),
+            'side': (2, 'Light of side effect:'),
+            'center': (3, 'Light of center effect:'),
+        }
+        combo_by_key = {}
+        for key, title in LIGHT_GROUPS:
+            g = QGroupBox(title)
+            g.setToolTip(group_tips.get(key, ''))
+            gl = QHBoxLayout(g)
+            gl.setContentsMargins(16, 8, 16, 10)
+            gl.setSpacing(16)
+            gl.addWidget(left_by_key[key], 0, Qt.AlignVCenter)
+            gl.addStretch(1)
+            idx, text = effect_by_key[key]
+            ew = QWidget()
+            ev = QVBoxLayout(ew)
+            ev.setContentsMargins(0, 0, 0, 0)
+            ev.setSpacing(5)
+            lb = QLabel(text)
             lb.setToolTip('Lighting effect for %s (opcode 0x17)' % key)
-            cb = QComboBox(g)
-            cb.setGeometry(270, 35, 294, 22)
+            cb = QComboBox()
+            cb.setFixedWidth(250)
             cb.addItems(f2pe.EFFECT_NAMES[idx][1])
             cb.setToolTip('Lighting effect for %s — options: %s'
                           % (key, ', '.join(f2pe.EFFECT_NAMES[idx][1])))
             cb.currentIndexChanged.connect(self._on_light_mode_edit)
-            lb.show(); cb.show()
-            self.light_combos.append(cb)
+            ev.addStretch(1)
+            ev.addWidget(lb)
+            ev.addWidget(cb)
+            ev.addStretch(1)
+            gl.addWidget(ew, 0, Qt.AlignVCenter)
+            combo_by_key[key] = cb
+            page_lay.addWidget(g)
 
-        # side-light buttons shown per side colour mode: Left/Right (k8/k9) for
-        # solid modes (0,1); Left0/Left1/Right0/Right1 (k14..k17) for gradient (2,3).
-        self.side_solid_widgets = [self.swatches[8], self.swatch_bars[8],
-                                   self.swatches[9], self.swatch_bars[9]]
-        self.side_grad_widgets = [self.swatches[k] for k in (14, 15, 16, 17)] + \
-                                 [self.swatch_bars[k] for k in (14, 15, 16, 17)]
-        # Hide the gradient-direction set until we know the side mode (defaults to solid).
-        self._update_side_widgets(0)
+        # self.light_combos order = 0x16 byte order: 0 fonts, 1 buttons, 2 side, 3 center
+        self.light_combos = [combo_by_key[k] for k in ('fonts', 'buttons', 'side', 'center')]
+        self._update_side_widgets(0)   # default to solid until the device replies
 
-        self.btn_rgb_default = QPushButton('Restore default', page)
-        self.btn_rgb_default.setGeometry(10, 447, 580, 26)
+        self.btn_rgb_default = QPushButton('Restore default')
+        self.btn_rgb_default.setMinimumHeight(28)
         self.btn_rgb_default.setToolTip('Restore the lighting colours to the firmware defaults (opcode 0x0f 0xff)')
         self.btn_rgb_default.clicked.connect(lambda: self._restore_clicked(0xff))
-        self.btn_rgb_default.show()
+        page_lay.addWidget(self.btn_rgb_default)
+        page_lay.addStretch(1)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(False)
         scroll.setWidget(page)
         w = QWidget()
         outer = QVBoxLayout(w)
+        outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scroll)
         self.tabs.addTab(w, 'Light Setup')
 
@@ -1240,10 +1297,8 @@ class MainWindow(QMainWindow):
         self._update_side_widgets(raw[2])
 
     def _update_side_widgets(self, side_idx):
-        """Original behaviour: show Left/Right for solid side modes (0,1), show the
-        four gradient-direction buttons for gradient modes (2,3). We hide the
-        inactive set (not just disable) so the two overlapping sets don't draw over
-        each other — a disabled widget would otherwise still paint over its twin."""
+        """Show Left/Right for solid side modes (0,1), the four gradient-direction
+        buttons for gradient modes (2,3). Only the active set is laid out."""
         solid = side_idx < 2
         for wd in self.side_solid_widgets:
             wd.setVisible(solid)

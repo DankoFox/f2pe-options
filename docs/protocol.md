@@ -675,6 +675,8 @@ Still open / lower priority:
 - 2026-12-30 (GUI polish #5, UI only): tooltips fixed so hovering labels works
   too (labels + controls both get the tip; `_FastTooltipStyle` proxy style cuts
   wake-up delay to 250 ms); globe checkboxes carry their own labels (no
-  duplicate "Label: [ ] Label"); Light Setup spacing evened (groups x=10 w=580
-  on 600 page, 12 px vertical gaps, effect combos widened to 294 px, Restore
-  default full-width at y=447, page 600x486).
+  duplicate "Label: [ ] Label"); Light Setup tab re-laid out with Qt layouts
+  (no absolute geometry): 590–620 px column centred in the scroll area, groups
+  full width with 16 px inner margins, 12 px vertical spacing, buttons rows
+  centred, effect combos right-aligned at 250 px, Restore default full-width
+  under the groups; labels/tips on all groups/controls.
