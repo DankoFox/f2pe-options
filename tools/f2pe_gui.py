@@ -218,6 +218,9 @@ class DeviceWorker(QThread):
         self.q = queue.Queue()
         self.dev = None
         self.version = None
+        self.vid = None
+        self.pid = None
+        self.mode = None
         self._next = 1
         self._cur = None
         self._cbs = {}
@@ -242,7 +245,7 @@ class DeviceWorker(QThread):
             self.dev = None
 
     def _open(self):
-        path = f2pe.find_vendor_hidraw()
+        path, vid, pid = f2pe.find_vendor_hidraw_info()
         if not path:
             raise RuntimeError('F2PE vendor control hidraw node not found '
                                '(is the controller plugged in?)')
@@ -258,11 +261,14 @@ class DeviceWorker(QThread):
             raise
         self.dev = dev
         self.version = ver
+        self.vid, self.pid = vid, pid
+        self.mode = f2pe.MODE_BY_PID.get((vid, pid)) if vid is not None else None
         return dev
 
     def _read_all(self):
         dev = self.dev
-        out = {'path': dev.path, 'version': self.version}
+        out = {'path': dev.path, 'version': self.version,
+               'vid': self.vid, 'pid': self.pid, 'mode': self.mode}
         out['state'] = dev.get(0x06, b'\x00')
         out['b0b'] = dev.get(0x0b, b'\x00')
         out['blocks'] = {
@@ -281,7 +287,7 @@ class DeviceWorker(QThread):
         end = time.time() + timeout
         last = None
         while time.time() < end:
-            path = f2pe.find_vendor_hidraw()
+            path, vid, pid = f2pe.find_vendor_hidraw_info()
             if path:
                 try:
                     dev = f2pe.Device(path)
@@ -292,11 +298,14 @@ class DeviceWorker(QThread):
                         raise
                     self.dev = dev
                     self.version = ver
+                    self.vid, self.pid = vid, pid
+                    self.mode = f2pe.MODE_BY_PID.get((vid, pid)) if vid is not None else None
                     return True
                 except Exception as e:  # noqa
                     last = e
             time.sleep(0.4)
         self.dev = None
+        self.vid = self.pid = self.mode = None
         return False
 
     # -- operations (executed in the worker thread)
@@ -336,13 +345,15 @@ class DeviceWorker(QThread):
         return self._read_all()
 
     def op_set_mode(self, val):
-        self.dev.set(0x0c, bytes([val]))
+        # The controller reboots on a real mode change, usually before the ack
+        # is written back — send without waiting for a reply, then reconnect.
+        self.dev.set_noreply(0x0c, bytes([val]))
         ok = self._reconnect()
         if not ok:
-            return {'reconnected': False, 'mode': val}
+            return {'reconnected': False, 'requested': val}
         out = self._read_all()
         out['reconnected'] = True
-        out['mode'] = val
+        out['requested'] = val
         return out
 
     def op_firmware_info(self, path):
@@ -782,7 +793,14 @@ class MainWindow(QMainWindow):
         if not isinstance(b, dict):
             return
         self.version = b.get('version')
-        self.status.setText('Connected: %s   %s   (%s)' % (self.version, b.get('path'), 'eAcloud vendor channel'))
+        mode = b.get('mode')
+        vid, pid = b.get('vid'), b.get('pid')
+        if vid is not None and pid is not None:
+            idtxt = '  %04X:%04X' % (vid, pid)
+        else:
+            idtxt = ''
+        mode_name = MODE_NAMES[mode] if mode is not None else 'unknown mode'
+        self.status.setText('Connected: %s   %s   (%s%s)' % (self.version, b.get('path'), mode_name, idtxt))
         self._populate_state(b['state'])
         self._populate_blocks(b['blocks'])
         self._populate_lighting(b['lighting'])
@@ -790,11 +808,12 @@ class MainWindow(QMainWindow):
         self.lbl_0b.setText(b['b0b'].hex() or '-')
         self.lbl_15.setText(b['v15'].hex() or '-')
         self.lbl_18.setText(b['v18'].hex() or '-')
-        self.log_line('read all: version=%s state=%s' % (self.version, b['state'].hex()))
+        if mode is not None and 0 <= mode < len(f2pe.MODE_NAMES):
+            self.cb_mode.setCurrentIndex(mode)
+        self.log_line('read all: version=%s state=%s  mode=%s%s'
+                      % (self.version, b['state'].hex(), mode_name, idtxt))
         if b.get('reconnected') is False:
             self.status.setText('Device did not re-enumerate yet — press "Read all" to retry')
-        elif b.get('mode') is not None:
-            self.log_line('mode switch requested -> %d (reconnected=%s)' % (b['mode'], b.get('reconnected')))
 
     def _populate_state(self, raw):
         st = f2pe.parse_state(raw)
@@ -1023,10 +1042,9 @@ class MainWindow(QMainWindow):
         val = self.cb_mode.currentIndex()
         if QMessageBox.question(self, 'Switch layout mode',
                                 'Send mode switch "%s" (0x0c %02x)?\n\n'
-                                'The controller reboots and re-enumerates. It may return in a '
-                                'different USB mode (VID:PID 0E8F:1224 for Keyboard & Mouse) and '
-                                'stop exposing this control channel until switched back on the '
-                                'device itself.' % (MODE_NAMES[val], val),
+                                'The controller reboots and re-enumerates under a new '
+                                'VID:PID (e.g. 0E8F:1224 for Keyboard & Mouse). This tool '
+                                'will reconnect automatically.' % (MODE_NAMES[val], val),
                                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
                                 ) != QMessageBox.StandardButton.Yes:
             return
@@ -1036,10 +1054,15 @@ class MainWindow(QMainWindow):
     def _on_mode_done(self, b):
         if isinstance(b, dict) and b.get('reconnected'):
             self._on_bundle(b)
-            self.cb_mode.setCurrentIndex(b.get('mode', 0))
+            req = b.get('requested')
+            got = b.get('mode')
+            if req is not None:
+                rn = MODE_NAMES[req] if 0 <= req < len(MODE_NAMES) else '?'
+                self.log_line('mode switch requested -> %s; now in %s' % (rn, MODE_NAMES[got] if got is not None else 'unknown'))
         elif isinstance(b, dict):
+            req = b.get('requested', 0)
             self.status.setText('Mode %s sent; controller not re-enumerated with a vendor channel yet'
-                                % MODE_NAMES[b.get('mode', 0)])
+                                % (MODE_NAMES[req] if 0 <= req < len(MODE_NAMES) else '?'))
             self.log_line(self.status.text())
 
     def _restore_clicked(self, val):

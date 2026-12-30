@@ -25,6 +25,17 @@ KSTATIC = bytes.fromhex('07080c4336575936200c090000000000')
 VENDOR_DESC = bytes.fromhex(
     '0600ff0901a10119012940150026ff00750895408100190129409100c0')
 
+# Mode switch (opcode 0x0c) value <-> USB VID:PID. eAcloud is the default;
+# each other mode re-enumerates under its own PID. 1223/1225 are tentative
+# (only 1CCF:1014 and 0E8F:1224 are confirmed from captures).
+MODE_NAMES = ['eAcloud', 'Keyboard & Mouse', 'Keyboard', 'Steam']
+MODE_BY_PID = {
+    (0x1ccf, 0x1014): 0,   # eAcloud
+    (0x0e8f, 0x1224): 1,   # Keyboard & Mouse
+    (0x0e8f, 0x1223): 2,   # Keyboard (tentative)
+    (0x0e8f, 0x1225): 3,   # Steam (tentative)
+}
+
 # ---------------------------------------------------------------- framing
 
 def build_frame(op, payload=b'', rand=None):
@@ -66,15 +77,31 @@ def parse_frame(pt):
 # ---------------------------------------------------------------- hidraw
 
 def find_vendor_hidraw():
+    return find_vendor_hidraw_info()[0]
+
+
+def find_vendor_hidraw_info():
+    """Return (path, vid, pid) of the F2PE vendor control hidraw node."""
     for h in sorted(glob.glob('/sys/class/hidraw/hidraw*')):
         dev = os.path.join(h, 'device')
         try:
             rd = open(os.path.join(dev, 'report_descriptor'), 'rb').read()
         except OSError:
             continue
-        if rd == VENDOR_DESC:
-            return '/dev/' + os.path.basename(h)
-    return None
+        if rd != VENDOR_DESC:
+            continue
+        vid = pid = None
+        for name in ('idVendor', 'idProduct'):
+            try:
+                v = open(os.path.join(dev, '..', '..', name), 'rb').read().strip()
+            except OSError:
+                v = b''
+            if name == 'idVendor':
+                vid = int(v, 16) if v else None
+            else:
+                pid = int(v, 16) if v else None
+        return '/dev/' + os.path.basename(h), vid, pid
+    return None, None, None
 
 
 class Device:
@@ -101,7 +128,7 @@ class Device:
                 return
             try:
                 os.read(self.fd, 256)
-            except BlockingIOError:
+            except (BlockingIOError, OSError):
                 return
 
     def _rd(self, timeout=1.0):
@@ -149,6 +176,17 @@ class Device:
         if rop != op:
             raise ValueError('reply op %#x != request %#x' % (rop, op))
         return pay
+
+    def set_noreply(self, op, payload=b'', rand=None):
+        """Send an encrypted command without waiting for a reply.
+
+        Used for commands that reboot the device (mode switch 0x0c), where the
+        firmware may reset before the ack is written back to the host.
+        """
+        if self.key is None:
+            self.handshake()
+        f = build_frame(op, payload, rand)
+        self._wr(aes.ecb_encrypt(f, self.key))
 
     def poll(self, seq=0):
         f = build_frame(0x10, bytes([seq]) + b'get key data', rand=0x10)

@@ -610,3 +610,10 @@ Still open / lower priority:
   single-sub lighting writes stored but never rendered. Added
   `f2pe.commit_lighting()` (re-send sub 4) to CLI `lighting-set` and GUI
   `op_set_lighting`; fixed left-gradient "no effect". §4d updated.
+- 2026-12-30 (mode-switch EIO fix + mode detection): `0x0c` switch now
+  fire-and-forget via `Device.set_noreply` (device reboots/re-enumerates, so
+  the reply read no longer raises `OSError: [Errno 5] EIO`). Added
+  `find_vendor_hidraw_info()` returning (path, vid, pid) and `MODE_BY_PID`
+  (1CCF:1014=0 eAcloud, 0E8F:1224=1 K&M, 0E8F:1223=2 Keyboard-only, 0E8F:1225=3
+  Steam — 1223/1225 tentative). GUI now detects/shows the active mode + VID:PID
+  in the status bar, sets the mode combo, and auto-reconnects after a switch.

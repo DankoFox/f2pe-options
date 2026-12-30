@@ -219,3 +219,11 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   but only re-renders LEDs on sub==4; our single-sub writes exposed it (the
   vendor app sends all 5 subs). Fixed in `f2pe.commit_lighting()` (re-send
   sub 4) wired into CLI `lighting-set` and GUI `op_set_lighting`.
+- Mode switch fix (2026-12-30): `0x0c` mode switch now fire-and-forget
+  (`Device.set_noreply`) since the device reboots/re-enumerates (old code
+  raised `OSError: [Errno 5] EIO` on the reply read). `find_vendor_hidraw_info()`
+  returns (path, vid, pid); GUI detects the current mode from VID:PID
+  (`MODE_BY_PID` 1CCF:1014=0 / 0E8F:1224=1 / 0E8F:1223=2 / 0E8F:1225=3,
+  latter two tentative), shows `mode + %04X:%04X` in the status bar, sets the
+  mode combo, and auto-reconnects after a switch. Verified offscreen: status
+  `eAcloud Layout 1CCF:1014`, cb_mode index 0, worker mode 0.
