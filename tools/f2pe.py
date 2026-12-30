@@ -305,6 +305,18 @@ def build_lighting(sub, floats):
     return bytes([sub]) + struct.pack('<12f', *floats)
 
 
+def commit_lighting(dev):
+    """Re-send lighting sub 4 so the firmware re-renders the LEDs.
+
+    The firmware dispatcher (FUN_00007c70, case 0x11) stores every received
+    sub at DAT_00008490 + sub*0x30, but only triggers the LED apply
+    (FUN_00009504 gradient render + FUN_0000a26c hardware write) when sub == 4.
+    The reference app always sends the full sub0..4 burst, which masks this;
+    a sub0..3-only edit would otherwise be stored but never rendered.
+    """
+    dev.set(0x11, bytes(dev.get(0x12, b'\x04')))
+
+
 SWATCH_NAMES = [
     'BT-A', 'BT-B', 'BT-C', 'BT-D', 'FX_L', 'FX_R', 'Start',
     'TextBackground (All 8 lights)', 'LeftSide', 'RightSide', 'Center1',
@@ -497,6 +509,9 @@ def cmd_lighting_set(args, dev):
     print('0x11 SET sub=%d payload: %s' % (sub, cur.hex()))
     r = dev.set(0x11, bytes(cur))
     print('ack:', r.hex() or '(empty)')
+    if sub != 4:
+        commit_lighting(dev)
+        print('re-sent sub4 to trigger the firmware LED re-render')
 
 
 EFFECT_NAMES = [

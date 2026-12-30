@@ -340,6 +340,34 @@ a live 0x0d write has been verified).
   `17=(45.1,0.6,1.0)`; `18,19` = garbage/NaN (unused).
 - Live device tables differ from these defaults (user's custom colors).
 
+### Firmware-side lighting model (decrypted `flash_img.bin`, ARM Cortex-M3/M4)
+
+The decrypted image (57512 B) was imported into Ghidra (ARM:LE:32:Cortex, base
+0x0). Command dispatcher = `FUN_00007c70` (switch on `frame[1]` opcode); the
+lighting table received via 0x11 is stored linearly at `DAT_00008490 +
+sub*0x30` (48 B / 12 LE floats per sub) — confirming `k = sub*4 + group` and
+the slot addresses: Left0Side = +0xA8, Left1Side = +0xB4, Right0Side = +0xC0,
+Right1Side = +0xCC. Mode bytes (0x16/0x17) at +0x120 (fonts), +0x126
+(buttons), +0x14c (side), +0x14d (center). The firmware's physical LED model
+(debug-name table @0x4840, dead data) is only: BT-A..D, FX-L/R, Start,
+'Light of Left Side R/G/B', 'Light of Right Side R/G/B', 'Light of Center1/2
+R/G/B', 'Light of Side R/G/B' — **there are no Left0/Left1/Right0/Right1
+physical LEDs**; the gradient slots are control points. Gradient rendering is
+`FUN_00009504`: it reads four RGB triplets from `DAT_00009814` and produces two
+7-step ramps (`FUN_0000c23c`), so the four "Side" control points are consumed
+as two gradient endpoint pairs. LED apply = `FUN_0000a26c` (copies 0x1d0 B
+from `DAT_0000a308`, calls `FUN_0000a21c` to trigger, streams 512 B to 0x38000
+LED peripheral). **Root cause of "left gradient has no effect":** the dispatcher
+stores every 0x11 sub but only re-renders the LEDs when sub == 4 is written
+(`if (param_1[3] == 4) { FUN_00009504(); FUN_00001698(); FUN_0000a26c(1); }`).
+The reference app always sends the full sub0..4 burst, masking this; a
+sub0..3-only edit is stored but never rendered until a later sub-4 write. Our
+tool now mirrors the app by re-sending sub 4 after any sub != 4 change
+(`f2pe.commit_lighting()`). The host tool is byte-identical to the reference
+app and the firmware stores the left-gradient writes (GET 0x12 readback proves
+it); the left/right pairing of the four control points in `DAT_00009814` was
+not fully resolved (no direct xrefs; accessed via MOVW/MOVT + offsets).
+
 
 ## 5. Firmware flash (opcode 0x04)
 
@@ -567,3 +595,18 @@ Still open / lower priority:
   each other. Live offscreen: BT-A picker = 'Z', tab2 rows = D / W; side idx 3
   → solid hidden, gradient shown. Screenshots `work/gui_preview_kb3.png`,
   `work/gui_preview_light3.png`.
+- 2026-12-30 (firmware RE round): imported `work/flash_img.bin` into Ghidra
+  (ARM:LE:32:Cortex, base 0x0, program `flash_img.bin`). Located command
+  dispatcher `FUN_00007c70`, lighting storage `DAT_00008490 + sub*0x30`
+  (Left0/Left1 @ +0xA8/+0xB4, Right0/Right1 @ +0xC0/+0xCC), mode bytes
+  (+0x120/+0x126/+0x14c/+0x14d), LED apply `FUN_0000a26c`, gradient render
+  `FUN_00009504` (4 control-point triplets → two 7-step ramps). Firmware LED
+  model has only Left/Right/Center Side (no gradient sub-LEDs). Documented in
+  §4d "Firmware-side lighting model". Dumps: `work/dump_fw_cmd.out`,
+  `work/dump_fw_light.out`, `work/dump_fw_color.out`, `work/refs_lightmem.out`,
+  `work/refs_gradslots.out`.
+- 2026-12-30 (firmware lighting commit bug): identified that firmware 0x11
+  handler re-renders LEDs only on sub==4 (work/dump_fw_cmd.out 303-313); our
+  single-sub lighting writes stored but never rendered. Added
+  `f2pe.commit_lighting()` (re-send sub 4) to CLI `lighting-set` and GUI
+  `op_set_lighting`; fixed left-gradient "no effect". §4d updated.

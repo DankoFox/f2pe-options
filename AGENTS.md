@@ -208,3 +208,14 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
 - Remaining lower-priority questions: Steam tab combo item lists/digital knob
   combo names, 0x0b/0x18 blocks, 0x14/0x15 edit ids, `.cyacd2`,
   0E8F:1224 K&M channel on Linux.
+- Firmware RE (decrypted `work/flash_img.bin`, ARM Cortex-M3/M4 in Ghidra):
+  command dispatcher `FUN_00007c70`, lighting storage `DAT_00008490 + sub*0x30`
+  (Left0/Left1 @ +0xA8/+0xB4, Right0/Right1 @ +0xC0/+0xCC; mode bytes +0x120/
+  +0x126/+0x14c/+0x14d), LED apply `FUN_0000a26c`, gradient render
+  `FUN_00009504`. Physical LEDs are only Left/Right/Center Side — no gradient
+  sub-LEDs. Confirms host tool is byte-correct; the reported "left gradient
+  ignores color" is firmware-side. See docs/protocol.md §4d.
+  **Root cause + fix (2026-12-30):** firmware dispatcher stores every 0x11 sub
+  but only re-renders LEDs on sub==4; our single-sub writes exposed it (the
+  vendor app sends all 5 subs). Fixed in `f2pe.commit_lighting()` (re-send
+  sub 4) wired into CLI `lighting-set` and GUI `op_set_lighting`.

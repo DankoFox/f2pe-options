@@ -314,6 +314,9 @@ class DeviceWorker(QThread):
     def op_set_lighting(self, sub, floats):
         payload = f2pe.build_lighting(sub, floats)
         self.dev.set(0x11, payload)
+        if sub != 4:
+            # firmware only re-renders LEDs when sub 4 is written; re-send it
+            self.dev.set(0x11, bytes(self.dev.get(0x12, b'\x04')))
         return {'sent': payload, 'sub': sub, 'table': self.dev.get(0x12, bytes([sub]))}
 
     def op_set_lighting_mode(self, b4):
