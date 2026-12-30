@@ -231,6 +231,11 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   %04X:%04X` in the status bar, sets the
   mode combo, and auto-reconnects after a switch. Verified offscreen: status
   `eAcloud Layout 1CCF:1014`, cb_mode index 0, worker mode 0.
+- Auto-detect (2026-12-30): GUI now polls the USB bus (1 s QTimer) and
+  auto-connects when the controller is plugged in, disables the whole tab UI
+  when it is unplugged (status "Not connected — waiting for controller…"), and
+  re-reads when it detects a VID:PID change (mode switch). Startup with no
+  device still shows the error popup once, then keeps polling silently.
 - Steam mode = DS4 spoof (2026-12-30): in Steam Layout the controller
   re-enumerates as a genuine Sony DualShock 4 `054C:05C4` and exposes NO
   vendor control channel, so it cannot be reached over USB. `f2pe.detect_steam_ds4()`

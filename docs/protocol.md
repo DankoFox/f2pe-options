@@ -621,6 +621,12 @@ Still open / lower priority:
   (1CCF:1014=0 eAcloud, 0E8F:1224=1 K&M, 0E8F:1223=2 Keyboard-only, 0E8F:1225=3
   Steam — 1223/1225 tentative). GUI now detects/shows the active mode + VID:PID
   in the status bar, sets the mode combo, and auto-reconnects after a switch.
+- 2026-12-30 (auto-detect on plug-in): GUI gained a 1 s poll of
+  `find_vendor_hidraw_info()`; auto-connects (read-all) when the controller
+  appears, disables the tab UI + shows "Not connected — waiting for
+  controller…" when it disappears, and re-reads on a VID:PID change. Startup
+  with no device shows the error popup once then polls silently
+  (`_submit(..., silent=True)`); `op_close` added to release the stale node.
 - 2026-12-30 (Steam mode = DS4 spoof): in Steam Layout the controller
   re-enumerates as a genuine Sony DualShock 4 `054C:05C4` and exposes NO vendor
   control channel (hence `find_vendor_hidraw_info()` returns None and the tool
