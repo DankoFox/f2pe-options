@@ -508,6 +508,9 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(central)
 
         top = QHBoxLayout()
+        self.dot = QLabel('●')
+        self.dot.setStyleSheet('color: #888; font-size: 15px;')
+        top.addWidget(self.dot)
         self.status = QLabel('Connecting…')
         self.status.setStyleSheet('font-weight: bold;')
         top.addWidget(self.status, 1)
@@ -530,9 +533,20 @@ class MainWindow(QMainWindow):
         self.log.setMaximumBlockCount(400)
         self.log.setFixedHeight(130)
         self.log.setPlaceholderText('Activity log')
+        log_bar = QHBoxLayout()
+        log_bar.addWidget(QLabel('<b>Activity log</b>'))
+        log_bar.addStretch(1)
+        btn_clear = QPushButton('Clear')
+        btn_clear.clicked.connect(self.log.clear)
+        log_bar.addWidget(btn_clear)
+        v.addLayout(log_bar)
         v.addWidget(self.log)
 
         self.setCentralWidget(central)
+
+    def _set_status(self, text, color='#ccc'):
+        self.dot.setStyleSheet('color: %s; font-size: 15px;' % color)
+        self.status.setText(text)
 
     def _build_tab_globe(self):
         w = QWidget()
@@ -541,7 +555,7 @@ class MainWindow(QMainWindow):
         g1 = QGroupBox('Globe setup (opcode 0x06)')
         grid = QGridLayout(g1)
         self.cb_bulbs = QCheckBox('Bulbs Effect')
-        self.sp_bright = QSpinBox(); self.sp_bright.setRange(0, 100)
+        self.sp_bright = QSpinBox(); self.sp_bright.setRange(0, 100); self.sp_bright.setSuffix(' %')
         self.cb_hid = QCheckBox('HID Support')
         self.sp_deb = QSpinBox(); self.sp_deb.setRange(0, 30); self.sp_deb.setSuffix(' ms')
         self.cb_anti = QCheckBox('FX-R+FX-L+START Anti-accidental touch')
@@ -620,8 +634,10 @@ class MainWindow(QMainWindow):
         g = QGroupBox(title + ' — key mapping (each slot is a key; up to 4 held together)')
         grid = QGridLayout(g)
         for c, h in enumerate(['Controller button', 'Key 1 (main)', 'Key 2', 'Key 3',
-                               'Key 4', '']):
+                               'Key 4', 'Record', 'Will send']):
             grid.addWidget(QLabel('<b>%s</b>' % h), 0, c)
+        self._preview_lbls = getattr(self, '_preview_lbls', {})
+        previews = self._preview_lbls.setdefault(tab, [])
         spins = []
         for i, nm in enumerate(names):
             row = []
@@ -638,6 +654,14 @@ class MainWindow(QMainWindow):
             b_rec.clicked.connect(lambda _c=False, r=i, nm=nm, row=row:
                                   self._record_row(r, nm, row))
             grid.addWidget(b_rec, i + 1, 5)
+            pv = QLabel('-')
+            pv.setStyleSheet('color: #9c9; font-family: monospace;')
+            grid.addWidget(pv, i + 1, 6)
+            previews.append(pv)
+            for cb in row:
+                cb.currentIndexChanged.connect(
+                    lambda _=False, rr=row, p=pv, t=tab:
+                    self._on_row_key_edit(rr, p, t))
             spins.append(row)
         lay.addWidget(g)
         self.layout_widgets = getattr(self, 'layout_widgets', {})
@@ -683,6 +707,8 @@ class MainWindow(QMainWindow):
         b_def.clicked.connect(lambda: self._restore_clicked(tab))
         btn_row.addWidget(b_apply); btn_row.addWidget(b_def); btn_row.addStretch(1)
         lay.addLayout(btn_row)
+        self._btn_apply = getattr(self, '_btn_apply', {})
+        self._btn_apply[tab] = b_apply
         lay.addStretch(1)
         scroll.setWidget(inner)
         outer.addWidget(scroll)
@@ -714,6 +740,22 @@ class MainWindow(QMainWindow):
             self._set_key_code(cb, c)
         self.log_line('recorded %s: %s (not sent — click Apply changes)'
                       % (nm, ', '.join(f2pe.key_name(c) for c in codes)))
+
+    def _row_codes(self, rowspins):
+        return [(self._key_code(cb) or 0) & 0xff for cb in rowspins]
+
+    def _refresh_row_preview(self, preview, rowspins):
+        names = [f2pe.key_name(c) for c in self._row_codes(rowspins) if c]
+        preview.setText(' + '.join(names) if names else '-')
+
+    def _on_row_key_edit(self, rowspins, preview, tab):
+        self._refresh_row_preview(preview, rowspins)
+        if not self.loading and tab in self._btn_apply:
+            self._btn_apply[tab].setText('Apply changes ●')
+
+    def _clear_dirty(self, tab):
+        if tab in self._btn_apply:
+            self._btn_apply[tab].setText('Apply changes')
 
     def _build_tab_steam(self):
         w = QWidget()
@@ -865,7 +907,7 @@ class MainWindow(QMainWindow):
         if not silent:
             QMessageBox.warning(self, 'F2PE', msg)
         if cb is None and self.state is None:
-            self.status.setText('Not connected — ' + msg)
+            self._set_status('Not connected — ' + msg, '#e05a5a')
             self._set_connected(False)
 
     def _set_connected(self, enabled):
@@ -898,17 +940,17 @@ class MainWindow(QMainWindow):
             path = None
         if path:
             if not self.connected:
-                self.status.setText('Controller detected — connecting…')
+                self._set_status('Controller detected — connecting…', '#e6a700')
                 self._submit('read_all', cb=self._on_bundle, silent=True)
             else:
                 # device already open: detect a mode/identity change and re-read
                 w = self.worker
                 if (vid, pid) != (w.vid, w.pid):
-                    self.status.setText('Controller changed mode — re-reading…')
+                    self._set_status('Controller changed mode — re-reading…', '#e6a700')
                     self._submit('read_all', cb=self._on_bundle, silent=True)
         else:
             if self.connected:
-                self.status.setText('Not connected — waiting for controller…')
+                self._set_status('Not connected — waiting for controller…', '#e05a5a')
                 self._set_connected(False)
                 self._submit('close', silent=True)
 
@@ -917,7 +959,7 @@ class MainWindow(QMainWindow):
 
     # ---------- read / populate
     def _schedule_read_all(self):
-        self.status.setText('Reading device…')
+        self._set_status('Reading device…', '#e6a700')
         self._submit('read_all', cb=self._on_bundle)
 
     def _on_bundle(self, b):
@@ -932,7 +974,7 @@ class MainWindow(QMainWindow):
         else:
             idtxt = ''
         mode_name = MODE_NAMES[mode] if mode is not None else 'unknown mode'
-        self.status.setText('Connected: %s   %s   (%s%s)' % (self.version, b.get('path'), mode_name, idtxt))
+        self._set_status('Connected: %s   %s   (%s%s)' % (self.version, b.get('path'), mode_name, idtxt), '#4caf50')
         self._populate_state(b['state'])
         self._populate_blocks(b['blocks'])
         self._populate_lighting(b['lighting'])
@@ -946,7 +988,7 @@ class MainWindow(QMainWindow):
         self.log_line('read all: version=%s state=%s  mode=%s%s'
                       % (self.version, b['state'].hex(), mode_name, idtxt))
         if b.get('reconnected') is False:
-            self.status.setText('Device did not re-enumerate yet — press "Read all" to retry')
+            self._set_status('Device did not re-enumerate yet — press "Read all" to retry', '#e6a700')
 
     def _populate_state(self, raw):
         st = f2pe.parse_state(raw)
@@ -1027,6 +1069,9 @@ class MainWindow(QMainWindow):
                 tail = 'A[11..15]=%s  token(C[21..31]+B)=%s' % (
                     A[11:16].hex(), (C[21:32] + bytes([B or 0])).hex() if C else '-')
                 wd['fwown'].setText(tail)
+                for rowspins, pv in zip(wd['spins'], self._preview_lbls.get(tab, [])):
+                    self._refresh_row_preview(pv, rowspins)
+                self._clear_dirty(tab)
             finally:
                 self.loading = False
         raw3 = blocks.get(3)
@@ -1200,8 +1245,8 @@ class MainWindow(QMainWindow):
                 self.log_line('mode switch requested -> %s; now in %s' % (rn, MODE_NAMES[got] if got is not None else 'unknown'))
         elif isinstance(b, dict):
             req = b.get('requested', 0)
-            self.status.setText('Mode %s sent; controller not re-enumerated with a vendor channel yet'
-                                % (MODE_NAMES[req] if 0 <= req < len(MODE_NAMES) else '?'))
+            self._set_status('Mode %s sent; controller not re-enumerated with a vendor channel yet'
+                             % (MODE_NAMES[req] if 0 <= req < len(MODE_NAMES) else '?'), '#e6a700')
             self.log_line(self.status.text())
 
     def _restore_clicked(self, val):
