@@ -519,6 +519,30 @@ class MainWindow(QMainWindow):
         top.addWidget(self.btn_read)
         v.addLayout(top)
 
+        # Persistent mode selector (always visible, mirrors the original app's
+        # top-level mode switch). Reboots + re-enumerates on switch.
+        mode_bar = QHBoxLayout()
+        mode_bar.addWidget(QLabel('<b>Mode:</b>'))
+        self.cb_mode = QComboBox()
+        m = QStandardItemModel(self.cb_mode)
+        for i, name in enumerate(MODE_NAMES):
+            it = QStandardItem(name)
+            if i == 3:  # Steam — WIP, not choosable
+                it.setEnabled(False)
+                it.setToolTip('Steam layout is not available yet (work in progress).')
+            m.appendRow(it)
+        self.cb_mode.setModel(m)
+        self.cb_mode.setToolTip('Controller layout mode. Switching reboots the '
+                                'controller and it re-enumerates under a new USB identity.')
+        self.btn_mode = QPushButton('Switch mode')
+        self.btn_mode.setToolTip('Apply the selected mode (opcode 0x0c). The controller '
+                                 'reboots and the tool auto-reconnects.')
+        self.btn_mode.clicked.connect(self._on_mode_clicked)
+        mode_bar.addWidget(self.cb_mode)
+        mode_bar.addWidget(self.btn_mode)
+        mode_bar.addStretch(1)
+        v.addLayout(mode_bar)
+
         self.tabs = QTabWidget()
         v.addWidget(self.tabs, 1)
         self._build_tab_globe()
@@ -563,44 +587,35 @@ class MainWindow(QMainWindow):
         self.cb_kd = QComboBox(); self.cb_kd.addItems(f2pe.KB_DEBOUNCE_NAMES)
         rows = [
             (self.cb_bulbs, 'Bulbs Effect', 'Button bulb glow/flash effect'),
-            (self.sp_bright, 'Brightness', '0–100'),
+            (self.sp_bright, 'Brightness', 'Button bulb brightness, 0–100'),
             (self.cb_hid, 'HID Support', 'HID support for Spixxtxxls'),
             (self.sp_deb, 'Debounce Time', 'Key debounce time in ms'),
-            (self.cb_kd, 'Keyboard Debounce (KD)', 'Keyboard debounce'),
-            (self.cb_sens, 'Sensitivity', 'Sensitivity'),
+            (self.cb_kd, 'Keyboard Debounce (KD)', 'Knob (KD) debounce — raise to 4–5 ms if a knob is erratic'),
+            (self.cb_sens, 'Sensitivity', 'Knob sensitivity (Default / 1 / 2 / 3)'),
             (self.cb_anti, 'Anti-accidental touch', 'FX-R+FX-L+START anti-accidental touch'),
         ]
+        # Two-column compact grid: 4 rows, last row spans both columns.
         for r, (wd, label, tip) in enumerate(rows):
             wd.setToolTip(tip)
-            grid.addWidget(QLabel(label + ':'), r, 0)
-            grid.addWidget(wd, r, 1)
+            col = r % 2
+            row = r // 2
+            if r == len(rows) - 1:  # last item spans the full width
+                grid.addWidget(QLabel(label + ':'), row, 0)
+                grid.addWidget(wd, row, 1)
+            else:
+                grid.addWidget(QLabel(label + ':'), row, col * 2)
+                grid.addWidget(wd, row, col * 2 + 1)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
         lay.addWidget(g1)
 
-        g2 = QGroupBox('Layout mode (opcode 0x0c — switching reboots the controller)')
-        h = QHBoxLayout(g2)
-        self.cb_mode = QComboBox()
-        m = QStandardItemModel(self.cb_mode)
-        for i, name in enumerate(MODE_NAMES):
-            it = QStandardItem(name)
-            if i == 3:  # Steam — WIP, not choosable
-                it.setEnabled(False)
-                it.setToolTip('Steam layout is not available yet (work in progress).')
-            m.appendRow(it)
-        self.cb_mode.setModel(m)
-        self.btn_mode = QPushButton('Click to SWITCH')
-        self.btn_mode.clicked.connect(self._on_mode_clicked)
-        h.addWidget(self.cb_mode)
-        h.addWidget(self.btn_mode)
-        h.addStretch(1)
-        lay.addWidget(g2)
-
-        g3 = QGroupBox('Other device blocks (read-only)')
-        gl = QGridLayout(g3)
+        g2 = QGroupBox('Other device blocks (read-only)')
+        gl = QGridLayout(g2)
         self.lbl_0b = QLabel('-'); self.lbl_15 = QLabel('-'); self.lbl_18 = QLabel('-')
         gl.addWidget(QLabel('0x0b:'), 0, 0); gl.addWidget(self.lbl_0b, 0, 1)
         gl.addWidget(QLabel('0x15 (edit field):'), 1, 0); gl.addWidget(self.lbl_15, 1, 1)
         gl.addWidget(QLabel('0x18:'), 2, 0); gl.addWidget(self.lbl_18, 2, 1)
-        lay.addWidget(g3)
+        lay.addWidget(g2)
         lay.addStretch(1)
 
         for wd, sig in [(self.cb_bulbs, 'stateChanged'), (self.cb_hid, 'stateChanged'),
@@ -913,6 +928,8 @@ class MainWindow(QMainWindow):
     def _set_connected(self, enabled):
         self.connected = enabled
         self.tabs.setEnabled(enabled)
+        self.cb_mode.setEnabled(enabled)
+        self.btn_mode.setEnabled(enabled)
         self.btn_read.setEnabled(True)  # always allow a manual retry
 
     def _update_mode_gating(self, mode):
