@@ -100,6 +100,12 @@ build-standalone/, dist-standalone/, dist-python/   build output [ignored]
 - `.skystar`: 0x4B000 bytes AES-ECB(Kstatic); decrypted JSON at 0, firmware
   binary at 0x19000 (len from JSON `bin_len`, ≤ 0x19000). For V24
   `bin_len=57508`, image identical to `work/flash_img.bin[:57508]`.
+- Firmware = **Nuvoton NuMicro M480 (Cortex-M4F)**; dispatcher `FUN_00007c70`
+  implements 21 opcodes: app-visible ones + hidden 0x09 (GET → bootloader
+  version `SS900_FPS_BOOT_V001_RC_20230424`), 0x0a (flash writer for the
+  bootloader region 0x0..0x3000 — never send), 0x13 (timer state), 0x19
+  (SET twin of 0x18). 0x0d does not validate the 12-byte layout token.
+  Census + RAM map: docs/protocol.md §4e.
 
 ## Common commands
 
@@ -265,7 +271,7 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   0E8F:1223 K&M channel on Linux (keyboard modes share 0E8F:1223, use product string),
   Bulbs Effect / Breath Down Time wire field (lineEditBreathDownTime @ui+0x628,
   default '200' ms — not in the 14-byte 0x06 payload).
-- Firmware RE (decrypted `work/flash_img.bin`, ARM Cortex-M3/M4 in Ghidra):
+- Firmware RE (decrypted `work/flash_img.bin`, Cortex-M4F Nuvoton M480, Ghidra):
   command dispatcher `FUN_00007c70`, lighting storage `DAT_00008490 + sub*0x30`
   (Left0/Left1 @ +0xA8/+0xB4, Right0/Right1 @ +0xC0/+0xCC; mode bytes +0x120/
   +0x126/+0x14c/+0x14d), LED apply `FUN_0000a26c`, gradient render
@@ -323,3 +329,14 @@ QT_QPA_PLATFORM=offscreen python3 tools/f2pe_gui.py   # headless test
   release `v0.1.0` is published and the committed AUR PKGBUILD/SRCINFO point at
   its tarball (sha256 `24285c19...`). Built artifacts are untracked under
   `dist-standalone/`; AUR not yet published.
+- Firmware RE round 2 (2026-12-31, docs/protocol.md §4e): MCU = Nuvoton
+  NuMicro M480 (Cortex-M4F; peripheral bases + IRQ handlers 16-21/32/40/42/
+  53/84/85 match M480.h). Dispatcher FUN_00007c70 census: 21 opcodes
+  implemented (0x01,02,04,06,09,0a,0b,0c,0d,0e,0f,10,11,12,13,14,15,16,17,
+  18,19; hidden 0x09/0x0a/0x13/0x19 never sent by the app). Live read-only
+  probe 2026-12-31 (Windows hidapi): handshake + GETs OK; op 0x09 →
+  `SS900_FPS_BOOT_V001_RC_20230424` (bootloader version); state brightness
+  45, debounce 8; 0x0e 01 token per-session random. Remaining: input path
+  (0x10 reply generator @0x20001814), QEI knob engine (IRQ84/85,
+  FUN_00003644/3680), lighting engine, mode machine/USB descriptors, NVM
+  map, 0x13/0x18/0x19 semantics, 0x14/0x15 edit id meaning.

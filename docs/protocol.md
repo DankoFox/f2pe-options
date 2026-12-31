@@ -1,10 +1,11 @@
 # F2PE-Options wire protocol (reverse-engineered)
 
 Everything here was recovered offline from the USB captures in `captures/`
-(USBPcap, Windows 11, F2PE 1CCF:1014) plus static analysis of
-`F2PE-Options-V2.2.exe` (Ghidra project in `work/ghidra`). No packet has been
-sent to the device by this project yet; all claims below were verified
-byte-for-byte against the captured corpus.
+(USBPcap, Windows 11, F2PE 1CCF:1014), static analysis of
+`F2PE-Options-V2.2.exe` and the decrypted firmware image (`work/flash_img.bin`)
+(Ghidra project in `work/ghidra`), and live read-only probing (handshake + GET
+queries only) of the real device. Claims were verified byte-for-byte against
+the captured corpus unless marked live.
 
 ## 1. Interfaces / endpoints
 
@@ -143,7 +144,7 @@ Multi-byte integers are big-endian unless noted.
 |---|---|---|---|
 | 0x10 | poll | seq + "get key data" (12) | plaintext key state poll |
 | 0x01 | handshake pkt1 reply | — | device → host after pkt1 (encrypted under C) |
-| 0x02 | handshake pkt2 | empty (0) | encrypted ready-ack (sent 2×) |
+| 0x02 | GET | empty (0) | handshake pkt2 & **version query**: firmware handler copies the version string → reply payload 26 B ASCII `SS1010_SV1_V24_RC_20250124` (captured; sent 2× at connect). The static firmware pointer 0x4400 does not resolve to the string (see §4e). |
 | 0x06 | GET/SET | 1 byte `00` = GET; 14 bytes = full config state push | **Global config state** (SET built by FUN_140004620 from dev fields; widget→field mapping from FUN_14001edf0 / FUN_14001ef10 / FUN_140027c20 / FUN_140027aa0, dump `work/dump_stateui.out`): [0]=01 const (GET reply 00); [1]=dev+0x31 `checkBoxBulbs` ("Bulbs Effect"); [2]=dev+0x32 `spinBoxBrightness` 0..100; [3]=dev+0x33 `comboBoxReverseDelay` → `1<<index` (index 0..5 = 1/2/4/8/16/32 ms); [4]=dev+0x34 `checkBoxHidSupport`; [5]=dev+0x35 `spinBoxDebounceTime` (ms); [6]=dev+0x234 `comboBoxSteamReverseDelay` → `1<<index`; [7..8]=dev+0x232 `lineEditKeyboardHoldTime` BE u16 ms; [9..10]=dev+0x236 `lineEditSteamHoldTime` BE u16 ms; [11]=dev+0x23a `comboBoxQeiInterval` **sensitivity** 0..3 (Default/1/2/3); [12]=dev+0x23b `comboBoxKbDebounce` **KD** combo index + 3 (Default=0x03, 4ms=0x04, 5ms=0x05); [13]=dev+0x23c `checkBoxDelayFrFxStart` (FX-R+FX-L+START anti-accidental touch). Typical payload `01 01 64 08 01 0d 08 00 c8 00 c8 00 04 01`; live GET `00 01 64 08 01 0d 08 00 c8 00 c8 00 03 01` = bulbs on, brightness 100, reverse delay 8 ms, HID support on, debounce 13, steam reverse 8 ms, keyboard hold 200, steam hold 200, sensitivity Default, KD Default, anti-touch on. Parsed by `f2pe.parse_state` / built by `build_state`. |
 | 0x0b | GET | 1 byte `00` | query → reply 1 byte `00` |
 | 0x0c | SET | 1 byte | **mode select** (FUN_1400044b0; caller FUN_140027d90 = `BtnChangeModeBtn` click slot reads combo `ui+0x5a8` currentIndex → `dev+0x30` → 0x0c). Combo items in retranslateUi FUN_140028470: `0="eAcloud Layout"`, `1="Keyboard & Mouse Layout"`, `2="Keyboard Layout"`, `3="Steam Layout"`. So `00`=eAcloud, `01`=Keyboard&Mouse (captured 14:59:28 on addr2, 15:27:26 `00` back on addr5), `02`=Keyboard-only, `03`=Steam (not captured; device re-enumerates). |
@@ -158,7 +159,11 @@ Multi-byte integers are big-endian unless noted.
 | 0x17 | SET | 4 bytes `[b0 b1 b2 b3]` | **lighting-effect modes**, one byte per Light-setup combo (UI→dev via FUN_14001efb0 reading combo currentIndex): b0 fonts-light effect (0=Close, 1=Open); b1 buttons/START-light effect (0=Solid color, 1=Animation effects); b2 side-light effect (0=Solid color, 1=Solid color breathing effect, 2=Gradient color, 3=Gradient color breathing effect); b3 center-light effect (0=Solid color, 1=Breathing effect). Defaults after restore `00 01 02 00` (fonts Close, buttons Animation, side Gradient color, center Solid color) = live device GET 0x16. Verified against writes t=1204.212 (fonts→Close), 1902.608 (side→2), 2043.388 (buttons→0), 2053.394 (fonts→1), 2099.349 (side→2), 2109.305 (side→1), 2119.237 (side→0), 2137.932 (center→0). |
 | 0x18 | GET | empty | query |
 | 0x04 | FLASH | `[type][offset u32 LE][data]` | firmware transfer, see §5 |
-| 0x08/0x09/0x0a/0x13/0x19.. | — | — | not observed; ignore |
+| 0x09 | GET (hidden) | empty | **bootloader version string** — firmware handler identical to 0x02 but copies the RAM string at 0x20001998. Never sent by the app; **live 2026-12-31 → 31 B ASCII `SS900_FPS_BOOT_V001_RC_20230424`** |
+| 0x0a | FLASH (hidden) | `[type][offset u32 LE][data]` | **flash writer for the bootloader region (flash 0x0..0x3000)**, same type1/2/3/4 state machine as 0x04. Never sent by the app — **never send** (§4e) |
+| 0x13 | SET (hidden) | ≥ 3 bytes | hidden timer/state-machine trigger: state@0x20001714+0x980=1, u16@+0x981 = frame[3..4], u8@+0x983 = frame[5], u32@+0x984 = 500. Semantics unknown; never sent by the app |
+| 0x19 | SET (hidden) | 24 B + 6 B | hidden SET twin of 0x18: memcpy 0x18 B → 0x20002350; u32 → cfg+0x140; u16 → cfg+0x144; then FUN_00001698 / FUN_0000a26c(1). Never sent by the app |
+| 0x08/0x05/0x03/0x07/0x1a+ | — | — | TBB default → error reply `03 05 <rand> 01` (op 0x05) |
 
 Timeline of the config capture (wall clock, config-merged t=0 at 14:14:14.67):
 
@@ -297,6 +302,12 @@ unchanged in 0x0d SET. `f2pe.py knob-set` does the same RMW (GET → modify A �
 SET), which is why `--experimental` is no longer strictly required (kept until
 a live 0x0d write has been verified).
 
+Firmware analysis (2026-12-31, §4e): 0x0d does **not** validate the token —
+the firmware memcpys the whole 33-byte C+B block to `0x20002379` blindly
+(tab1) / `0x20002379+0x21` (tab2). The token differs between every captured
+session and the 2026-12-31 live probe → per-session/per-boot random, not a
+checksum of the payload.
+
 ## 4d. Lighting table (`0x11` SET / `0x12` GET)
 
 5 sub-tables × 12 LE floats = 4 HSV triples each = 20 color slots. Triple
@@ -343,7 +354,7 @@ a live 0x0d write has been verified).
   `17=(45.1,0.6,1.0)`; `18,19` = garbage/NaN (unused).
 - Live device tables differ from these defaults (user's custom colors).
 
-### Firmware-side lighting model (decrypted `flash_img.bin`, ARM Cortex-M3/M4)
+### Firmware-side lighting model (decrypted `flash_img.bin`, ARM Cortex-M4F, Nuvoton M480)
 
 The decrypted image (57512 B) was imported into Ghidra (ARM:LE:32:Cortex, base
 0x0). Command dispatcher = `FUN_00007c70` (switch on `frame[1]` opcode); the
@@ -370,6 +381,123 @@ tool now mirrors the app by re-sending sub 4 after any sub != 4 change
 app and the firmware stores the left-gradient writes (GET 0x12 readback proves
 it); the left/right pairing of the four control points in `DAT_00009814` was
 not fully resolved (no direct xrefs; accessed via MOVW/MOVT + offsets).
+
+
+## 4e. Firmware internals (decrypted `flash_img.bin`, Ghidra, 2026-12-31)
+
+### MCU
+
+**Nuvoton NuMicro M480 series (Cortex-M4F)**. Peripheral literals in the image
+match the M480 BSP header map: SYS 0x40000000 (+0x100), CLK 0x40000200,
+GPIOA..F 0x40004000/40/80/c0/140, GPIO_PIN_DATA 0x40004800, GPIO_DBCTL
+0x40004440 (M480-only), PDMA 0x40008000, FMC 0x4000C000, TIMER0-2
+0x40050000/50100/51000, QSPI0 0x40060000, SPI0-2 0x40061000/62000/63000,
+UART0-5 0x40070000..0x40075000, QEI0/1 0x400B0000/0x400B1000, USBD 0x400C0000
+(+0x90, +0x100, +0x500..0x574), HSUSBD 0x40019000 (unused by the firmware),
+OTG/HSOTG 0x4004D000/0x4004F000. M460-only peripherals (CRPT, KS, PSIO,
+SPI4-10, UART8/9, I2C3/4, CANFD, ECAP2/3, GPIOI/J, ...) are never referenced →
+M480 (`OpenNuvoton/m480bsp` `M480.h` + `*_reg.h` are the SFR reference).
+Vector table: 110 words (16 system + 94 IRQs), code @0x1b8; real IRQ handlers
+only at IRQ16 GPA 0x6ff9, 17 GPB 0x7007, 18 GPC 0x7015, 19 GPD 0x7225,
+21 GPF 0x74d9, 32 TMR0 0xf02d, 40 PDMA 0xb825, 42 EADC00 0x47f1,
+53 USBD 0xf551, 84 QEI0 0xca99, 85 QEI1 0xcac1 (all other vectors = default
+handler 0x423b). Distinct MemManage/BusFault/UsageFault vectors → Cortex-M4F.
+
+### Dispatcher `FUN_00007c70` — full opcode census
+
+- Frame in r0: checksum = sum(frame[1..len]) compared at frame[0x3f].
+- If the checksum is bad OR (not (op==0x01 && len==0x12) AND
+  memcmp(frame+3,"get key data",13)!=0) the frame is decrypted in place
+  (`FUN_00004ce0(frame,0x40)` → `FUN_00001814` → `FUN_0000178c` AES-ECB block);
+  checksum re-checked, failure → error reply. Only handshake pkt1 (op 0x01,
+  len 0x12) and plaintext polls (op 0x10) bypass decryption — matches §2/§3.
+- Reply buffer `0x20003a34` (literal @0x8068): out[0]=0, out[1]=op,
+  out[2]=rand, out[0]+=2; after payload out[0]+=payload len; checksum
+  sum(out[1..len]) stored at out[63]; `FUN_00001814(buf,0x40)` encrypts the
+  reply. Error reply = len 3, op 0x05, payload `01` (`03 05 <rand> 01`).
+- Switch on frame[1] via TBB at 0x7cd6 (26-way table @0x7cda, ops 0..0x19):
+  **21 opcodes implemented: 0x01, 0x02, 0x04, 0x06, 0x09, 0x0a, 0x0b, 0x0c,
+  0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
+  0x19**; 0x00/0x03/0x05/0x07/0x08/≥0x1a → error reply. Ops 0x09/0x0a/0x13/0x19
+  are implemented in firmware but never sent by the app (hidden); 0x02 and
+  0x09 are version GETs.
+- Per-op firmware behaviour agrees with §4: 0x06 GET/SET (validation ranges:
+  bulbs<2, brightness<0x65 (stored /100.0), reverse-delay<0xc9, HID<2,
+  debounce<0xc9, steam-reverse<0xc9, hold times BE u16 !=0 <1000,
+  sensitivity<5 — change calls `FUN_0000a9a4(FUN_00003644())` /
+  `FUN_0000a9f4(FUN_00003680())` —, KD<6 && !=0, anti-touch<2); 0x0b GET mode;
+  0x0c SET mode (same value → ack; else store + `FUN_0000a26c(1)` +
+  `FUN_0000732c()` reboot; ≥4 → error); 0x0d SET / 0x0e GET layout blocks;
+  0x0f restore defaults (0xff → `FUN_0000a7a0` + `FUN_00009504`; else
+  `FUN_0000a624(tab)`); 0x10 poll (copies input state from 0x20001814+4..+0xe);
+  0x11 SET lighting (`0x20002228+sub*0x30`; sub<5; sub==4 →
+  `FUN_00009504`/`FUN_00001698`/`FUN_0000a26c(1)`), 0x12 GET; 0x14/0x15 edit
+  pair (BE u16 id @cfg+0x122, value @cfg+0x124); 0x16/0x17 lighting-effect
+  modes; 0x18 GET / 0x19 hidden SET (0x20002350 24 B + u32 cfg+0x140 + u16
+  cfg+0x144); 0x04 flash (type1 `FUN_00001c5c(0x1d000,0x19000)`, type2
+  `FUN_0000bd3c(off+0x1d000, ...)` 52 B chunk, type3 verify
+  `FUN_00001648(0x1d000,len)` → `FUN_00001c5c(0x39000,0x1000)` +
+  `FUN_00001ea4(0x39000, 0x5aa56789)` + `FUN_00001d40` + `FUN_0000a210`,
+  type4 `FUN_0000732c()` reboot); 0x0a hidden bootloader-region twin
+  (flash 0x0..0x3000).
+- **0x0d does NOT validate the 12-byte token** — firmware memcpys the whole
+  33-byte C+B block (`frame+0x14`) to `0x20002379` blindly (tab1) /
+  `0x20002379+0x21` (tab2).
+- 0x02/0x09 string puzzle: statically op 0x02 copies from literal pointer
+  0x4400 (holds Thumb code, strlen 6) while the live device and the captures
+  return the version string @0x400 (`SS1010_SV1_V24_RC_20250124`); op 0x09
+  copies the RAM string @0x20001998, and live returns
+  `SS900_FPS_BOOT_V001_RC_20230424` (bootloader version). Unresolved
+  statically (runtime-patched literal / different build); live behaviour is
+  authoritative.
+
+### RAM map (literal-pool values)
+
+| literal @ | value | meaning |
+|---|---|---|
+| 0x8068 | 0x20003a34 | reply buffer |
+| 0x807c | 0x20000e28 | R/handshake scratch |
+| 0x8080 | 0x20005a74 | R buffer (16 B) |
+| 0x8084 | 0x00004400 | op 0x02 string ptr (static, see above) |
+| 0x8088 | 0x20001998 | op 0x09 string ptr (RAM) |
+| 0x808c | 0x20000e38 | flash length var |
+| 0x8090 | 0x5aa56789 | magic (0x04 type3) |
+| 0x8094 / 0x8518 | 0x200021ec | **config block base** |
+| 0x8098 | 0x20002379 | layout tab1/2 C+B block (tab1 0x15 B, tab2 @+0x21 0x21 B) |
+| 0x809c / 0x8494 | 0x20001714 | misc state (0x980.. op 0x13; 0x9d9 dirty flag) |
+| 0x8488 | 0x20001814 | poll input state (u32 @+4, u32 @+8, u16 @+0xc, u8 @+0xe) |
+| 0x8490 | 0x20002228 | lighting table (config+0x3c), 5 × 0x30 |
+| 0x8498 | 0x20002350 | 30-byte block for 0x18/0x19 |
+| 0x849c | 0x42c80000 | float 100.0 |
+| 0x851c | 0x20003a35 | reply buf+1 |
+
+Config block @0x200021ec: +0x00 mode, +0x01 bulbs, +0x04 float brightness
+(SET = value/100.0), +0x08 reverse delay, +0x09 HID support, +0x0a debounce,
++0x0c/+0x1c/+0x2c A16 tabs 1/2/3, +0x3c lighting table, +0x120/+0x126/+0x14c/
++0x14d lighting-effect modes, +0x122/+0x124 edit id/value (BE u16), +0x140 u32
+and +0x144 u16 (0x18/0x19 block tail), +0x182 kb hold BE u16, +0x184 steam
+reverse delay, +0x186 steam hold BE u16, +0x18b sensitivity, +0x18c KD,
++0x1cf anti-touch.
+
+Helpers: `FUN_00000298` strlen, `FUN_00000250` memcpy, `FUN_000002a6` memcmp,
+`FUN_00001770` byte-sum checksum, `FUN_00001814(ptr,len)` per-16B-block
+AES-ECB transform, `FUN_00000834(ptr)` copies 0x100 B from 0x106e0/0x107e0 to
+stack (TBD), `FUN_00003644`/`FUN_00003680` read the knob/QEI counters.
+
+### Live read-only probe 2026-12-31 (Windows hidapi, eAcloud 1CCF:1014)
+
+Handshake pkt1 + pkt2; op 0x02 → `SS1010_SV1_V24_RC_20250124`; **op 0x09 →
+`SS900_FPS_BOOT_V001_RC_20230424`** (bootloader version). GETs: 0x06 →
+`00 00 2d 08 00 08 08 00 c8 00 c8 00 04 01` (bulbs 0, brightness 45,
+rev-delay 8, HID 0, debounce 8, steam rev 8, kb hold 200, steam hold 200,
+sensitivity 0, KD 4, anti-touch 1); 0x0b → `00`; 0x0e 01 → A
+`07 09 0d 0e 06 10 28 00 00 01 00 ff ff ff 07 09`, C zeros, token
+`fc0249212d76ac5f47e3458d`; 0x0e 02 → A
+`07 09 0d 0e 06 10 28 1a 14 13 12 ff ff ff 00 01`; 0x0e 03 →
+`00 01 02 03 04 05 0b 00 00 1e 1e 00 00 1f 1f 00`; 0x15 → `00 08 01 f4`;
+0x16 → `01 01 02 00`; 0x18 → `00000000 0000803f 0000803f 0000f042 0000803f
+0000803f 2800 f000 6400`. The 0x0e 01 token differs from every capture
+session → per-session/per-boot random.
 
 
 ## 5. Firmware flash (opcode 0x04)
@@ -497,19 +625,24 @@ Done (see the relevant sections):
 - Linux hidraw: 65-byte write (0x00 report-ID + 64-byte frame), 64-byte read;
   udev rule `udev/99-f2pe.rules`; live `info/state/lighting/lighting-mode`
   work; live SET 0x06, 0x11 verified.
+- Firmware dispatcher census + MCU (2026-12-31, §4e): Nuvoton NuMicro M480
+  (Cortex-M4F); 21 implemented opcodes incl. hidden 0x09 (GET → bootloader
+  version `SS900_FPS_BOOT_V001_RC_20230424`), 0x0a (bootloader-region flash
+  writer — never use), 0x13, 0x19; RAM/config map; 0x0d does not validate the
+  token; 0x02 = version string; live read-only probe verified.
 
 Still open / lower priority:
 
 1. Steam tab combo item lists: names for PS4 button combo indexes (defaults
    `00 01 02 03 04 05 0b`) and the digital knob combos (`Square`, `Circle`,
    `Triangle`, …); analog axis combos known (6 items). Live sync only.
-2. 0x0b / 0x18 blocks: 0x0b GET → `00`; 0x18 → 30 bytes
-   `00000000 0000803f 0000803f 0000f042 0000803f 0000803f 2800 f000 6400`
-   (looks like breath-down timings / hold time / knob time); 0x15 edit field
-   id 0x0008 (500 ↔ 250 ms) and 0x14 semantics (which UI field). (0x06 is
-   now fully mapped, see §4.)
-3. The 12-byte token's generation rule (opaque, RMW echo back); tab1
-   A[11..15] meanings (firmware-owned, echo back).
+2. 0x18/0x19 block (30 B: `00000000 0000803f 0000803f 0000f042 0000803f
+   0000803f 2800 f000 6400`; firmware stores it at 0x20002350, hidden 0x19
+   also writes u32 @cfg+0x140 + u16 @cfg+0x144), hidden 0x13 timer (500
+   constant), 0x15/0x14 edit field id 0x0008 (500 ↔ 250 ms) meaning
+   (lineEditBreathDownTime hypothesis); 0x0b GET → 1 byte mode.
+3. The 12-byte token's generation rule (firmware 0x0d ignores it — stored
+   blindly); tab1 A[11..15] meanings (firmware-owned, echo back).
 4. Check 0E8F:1223 K&M/Keyboard mode has the same vendor control channel on
    Linux (the vendor node moved to interface 1.1 in Keyboard mode but is still
    found by report descriptor — confirmed live).
@@ -518,6 +651,10 @@ Still open / lower priority:
 6. `knob-set` currently refuses 0x0d without `--experimental`; the block
    layout is known now — relax after a live-tested write (GET 0x0e 01 →
    modify A → 0x0d SET, echoing C/B unchanged).
+7. Firmware RE still to do (§4e has the map): input path / 0x10 reply
+   generator at 0x20001814; QEI knob engine (IRQ84/85, FUN_00003644/3680);
+   lighting engine details; mode machine + USB identity descriptors; NVM
+   persistence map; bootloader (0x0a path, SS900_FPS_BOOT string).
 
 ## 10. Safety rules for live device work
 
@@ -531,6 +668,8 @@ Still open / lower priority:
 - All flash code paths default to `--dry-run`; `--flash` requires explicit flag
   and must verify image checksum + version + `L <= 0x19000`.
 - Never write to hidraw1 (gamepad) or interface 1 (unbound, EP 0x03).
+- Never send the hidden firmware opcodes 0x0a (writes flash 0x0..0x3000, the
+  bootloader region), 0x13 or 0x19 — the host tool must not expose them.
 
 ## 11. Revision log (audit trail)
 
@@ -709,3 +848,10 @@ Still open / lower priority:
   stay untracked. Verified: tarball CLI/GUI + AppImage offscreen + live
   read-only `f2pe state`, `.deb` and AUR `makepkg` package, clean Ubuntu 22.04
   install with GUI under offscreen and xvfb/xcb.
+- 2026-12-31 (firmware RE round 2 + live probe): MCU = Nuvoton NuMicro M480
+  (Cortex-M4F; peripheral bases + IRQ handlers match M480.h). Dispatcher
+  FUN_00007c70 census: 21 implemented opcodes incl. hidden 0x09/0x0a/0x13/
+  0x19; 0x02/0x09 = version strings; 0x0d does not validate the token; RAM/
+  config map + helpers → new §4e. Live read-only probe (handshake + GETs):
+  op 0x09 → bootloader version `SS900_FPS_BOOT_V001_RC_20230424`; GET values
+  listed in §4e; 0x0e 01 token per-session random. AGENTS.md updated.
