@@ -1,5 +1,14 @@
 # Handoff — firmware open questions (continuation session)
 
+> **Superseded (2027-01-01 follow-up):** the open targets in this brief were
+> investigated; see [firmware.md](firmware.md),
+> [open-questions.md](open-questions.md) and the 2027-01-01 revision-log
+> entry. Key corrections: Breath Down Time offsets are cfg+0x15e (id) and
+> cfg+0x160 (value), not cfg+0x122/+0x124; the 12-byte layout token is stale
+> reply-buffer ciphertext (not stored/validated); mode bytes are cfg+0x15c/
+> +0x162/+0x188/+0x189; the 0x18 six floats are unconsumed and 0x13 is
+> write-only. The text below is the original session brief kept for history.
+
 Goal: keep reverse-engineering the firmware (`work/flash_img.bin`) to resolve
 the remaining items in [open-questions.md](open-questions.md#still-open).
 Everything in this handoff was established 2027-01-01 by disassembling the

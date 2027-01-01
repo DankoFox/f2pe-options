@@ -83,18 +83,40 @@ base 0x0):
 - Command dispatcher = `FUN_00007c70` (switch on `frame[1]` opcode); the
   lighting table received via 0x11 is stored linearly at `DAT_00008490 +
   sub*0x30` (48 B / 12 LE floats per sub) — confirming `k = sub*4 + group` and
-  the slot addresses: Left0Side = +0xA8, Left1Side = +0xB4, Right0Side = +0xC0,
-  Right1Side = +0xCC. Mode bytes (0x16/0x17) at +0x120 (fonts), +0x126
-  (buttons), +0x14c (side), +0x14d (center).
+  the slot addresses: Left0Side = lighting+0xA8, Left1Side = +0xB4,
+  Right0Side = +0xC0, Right1Side = +0xCC. The 0x16/0x17 mode bytes are
+  **absolute config offsets** cfg+0x15c (fonts, lighting+0x120),
+  cfg+0x162 (buttons, lighting+0x126), cfg+0x188 (side, lighting+0x14c),
+  cfg+0x189 (center, lighting+0x14d) — config base 0x200021ec, lighting table
+  base 0x20002228 = cfg+0x3c. The 0x17 handler stores the four bytes directly
+  at those cfg offsets and triggers `FUN_0000a26c(1)` + `FUN_000093a4` +
+  state+0x9d9=1.
 - The firmware's physical LED model (debug-name table @0x4840, dead data) is
   only: BT-A..D, FX-L/R, Start, 'Light of Left Side R/G/B', 'Light of Right Side
   R/G/B', 'Light of Center1/2 R/G/B', 'Light of Side R/G/B' — **there are no
   Left0/Left1/Right0/Right1 physical LEDs**; the gradient slots are control
-  points. Gradient rendering is `FUN_00009504`: it reads four RGB triplets from
-  `DAT_00009814` and produces two 7-step ramps (`FUN_0000c23c`), so the four
-  "Side" control points are consumed as two gradient endpoint pairs. LED apply =
-  `FUN_0000a26c` (copies 0x1d0 B from `DAT_0000a308`, calls `FUN_0000a21c` to
-  trigger, streams 512 B to 0x38000 LED peripheral).
+  points. Gradient rendering is `FUN_00009504`: it reads the four RGB triplets
+  from `DAT_00009814` = `0x200022d0` (lighting+0xa8 = cfg+0xe4) at offsets
+  0, 0xc, 0x18, 0x24 — Left0Side, Left1Side, Right0Side, Right1Side — and
+  pairs them **adjacently**: Left0→Left1 produces the 7-pixel ramp at
+  `0x200020fc`, Right0→Right1 the ramp at `0x20002150` (each 7×3 floats;
+  per-channel step `(end-start)/6`). `FUN_00000914` consumes the first ramp
+  with LED-index array `0x20000d17` and the second with `0x20000d1e` when side
+  mode is 2/3. The two ramp step values are also computed in `FUN_00009ac4`
+  from cfg+0x14c..+0x158 (defaults 0.0,1.0,0.0,1.0) divided by 187.0.
+- **Breath Down Time / edit pair consumers:** cfg+0x15e (wire `0x14`/`0x15`
+  id, default 8) is a ramp-up step divisor in `FUN_0000682c`
+  (`step = intensity * brightness / (float)cfg+0x15e`), and cfg+0x160
+  (value ms, default 500) is the slower fade divisor:
+  `step = intensity * brightness / (float)(cfg+0x160 + 8)` in
+  `FUN_0000682c`, and the same with `((cfg+0x160 + 8) >> 3)` in the breath
+  ramp of `FUN_000058a4` (≈6× slower). Changing either field changes LED fade
+  timing; `0x14` SET calls `FUN_0000a26c(1)`.
+- **Config persistence / LED apply:** `FUN_0000a26c(1)` saves the 0x1d0-byte
+  config block at flash 0x38000..0x387ff (`0x800` B, 0xff padded) via FMC
+  erase/write, and calls `FUN_0000a21c`/`FUN_00001df0` (LED apply); boot init
+  reads the same block back into cfg. `FUN_00009504` gradient output is used by
+  `FUN_00000914` (side/center engine) and `FUN_000058a4` (button/Start engine).
 - **Root cause of "left gradient has no effect":** the dispatcher stores every
   0x11 sub but only re-renders the LEDs when sub == 4 is written
   (`if (param_1[3] == 4) { FUN_00009504(); FUN_00001698(); FUN_0000a26c(1); }`).
@@ -103,6 +125,9 @@ base 0x0):
   tool mirrors the app by re-sending sub 4 after any sub != 4 change
   (`f2pe.commit_lighting()`).
 - The host tool is byte-identical to the reference app and the firmware stores
-  the left-gradient writes (GET 0x12 readback proves it); the left/right
-  pairing of the four control points in `DAT_00009814` was not fully resolved
-  (no direct xrefs; accessed via MOVW/MOVT + offsets).
+  the left-gradient writes (GET 0x12 readback proves it). The pairing of the
+  four control points is now resolved: `FUN_00009504` reads them in table
+  order and pairs adjacent entries (`Left0→Left1`, `Right0→Right1`), writing
+  two separate 7-pixel ramps (`0x200020fc`, `0x20002150`); see the firmware
+  model section above. The GUI's V-diagram placement is therefore consistent
+  with the firmware's side-gradient ordering.

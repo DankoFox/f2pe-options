@@ -422,3 +422,39 @@ live-verifies the whole Steam path from Linux.
   map, tooling, target list) and linked it from open-questions.md next steps.
 - Also committed the pending usage.md note about auto-selecting the matching
   gameplay tab after a mode switch.
+
+## 2027-01-01 — Firmware follow-up: hidden-block consumers, token, Breath Down Time, QEI/NVM
+
+- **0x18/0x19 block consumers**: six floats at cfg+0x164..+0x178 have no
+  reader anywhere (full xref/constant/literal scan + undecoded-region scan);
+  cfg+0x17c (u16 40) = Start-animation trigger interval, cfg+0x17e (u16 240) =
+  fade divisor (`>>3` = 30 steps) in `FUN_000058a4` 13-LED sequence;
+  cfg+0x180 copied to write-only state+0x9d4. Init forces tail to 40/240/100
+  every boot. `0x13` state block @0x20001714+0x980..+0x984 is write-only/dead.
+- **Token solved**: 12-byte tail `C[21..31]+B` is stale `0x20003a34` reply
+  buffer tail (previous AES ciphertext at 0x29..0x34), not generated or
+  validated; live-proven token N+1 == raw reply N ciphertext tail. `0x0d` tab1
+  copies only 21 B C[0..20] → cfg+0x18d; tab2 copies 33 B → cfg+0x1ae. Tab1
+  A[11..15] (cfg+0x17..+0x1b): not written by defaults, no readers, opaque NVM
+  echo (live `ff ff ff 07 09`).
+- **Breath Down Time**: corrected config offsets: edit id cfg+0x15e (default
+  8), value cfg+0x160 (default 500, ms), not cfg+0x122/+0x124. Both consumed:
+  cfg+0x15e ramp-up divisor in `FUN_0000682c`; cfg+0x160 slower divisor in
+  `FUN_0000682c` and `((cfg+0x160+8)>>3)` in `FUN_000058a4`.
+- **0x16/0x17 mode bytes** confirmed at absolute cfg+0x15c/+0x162/+0x188/
+  +0x189 (lighting table-relative +0x120/+0x126/+0x14c/+0x14d); 0x06 full
+  field map/validation recorded (cfg+0x182 kb hold, +0x184 steam rev delay,
+  +0x186 steam hold, +0x18a magic 0x12, +0x18b sensitivity, +0x18c KD,
+  +0x1cf anti-touch).
+- **Gradient pairing resolved**: `FUN_00009504` pairs adjacent points
+  Left0→Left1 and Right0→Right1, writing 7-pixel ramps to 0x200020fc /
+  0x20002150; `FUN_00000914` uses LED-index arrays 0x20000d17 / 0x20000d1e.
+  `FUN_00009ac4` timers/steps and cfg+0x14c..+0x158 gradient endpoints mapped.
+- **Input/QEI, NVM, bootloader**: QEI handlers 0x8b68/0x8c2c and 0x10 poll
+  layout decoded (bytes 7..8/9..10 = raw QEI0/QEI1 big-endian; bytes 0..6
+  input flags) plus 0x9820/0x9868/0x99c0 pointer setup; config NVM at flash
+  0x38000..0x387ff (`FUN_0000a26c`), app-update magic 0x5aa56789 at 0x39000;
+  0x0a bootloader writer range 0x0..0x3000 (no magic write); mode-combo
+  detector `FUN_00005468` decoded; `.cyacd2` filter appears unused (no parser
+  found). Docs updated: firmware.md, lighting.md, layout-blocks.md,
+  protocol.md, open-questions.md, handoff banner.

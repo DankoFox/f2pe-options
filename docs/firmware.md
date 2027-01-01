@@ -95,33 +95,57 @@ handler 0x423b). Distinct MemManage/BusFault/UsageFault vectors → Cortex-M4F.
   0x19**; 0x00/0x03/0x05/0x07/0x08/≥0x1a → error reply. Ops 0x09/0x0a/0x13/0x19
   are implemented in firmware but never sent by the app (hidden); 0x02 and
   0x09 are version GETs.
-- Per-op firmware behaviour agrees with protocol §4: 0x06 GET/SET (validation ranges:
-  bulbs<2, brightness<0x65 (stored /100.0), reverse-delay<0xc9, HID<2,
-  debounce<0xc9, steam-reverse<0xc9, hold times BE u16 !=0 <1000,
-  sensitivity<5 — change calls `FUN_0000a9a4(FUN_00003644())` /
-  `FUN_0000a9f4(FUN_00003680())` —, KD<6 && !=0, anti-touch<2); 0x0b GET mode;
+- Per-op firmware behaviour agrees with protocol §4 (offset map in §3
+  "Config block"): 0x06 GET/SET (validation ranges: bulbs<2, brightness<0x65
+  (stored /100.0), reverse-delay<0xc9, HID<2, debounce<0xc9, steam-reverse<0xc9,
+  hold times !=0 and <1000 (1..999), sensitivity<5 (0..4) — change calls
+  `FUN_0000a9a4(FUN_00003644())` / `FUN_0000a9f4(FUN_00003680())` after reading
+  the raw knob samples —, KD 1..5, anti-touch<2; SET then calls
+  `FUN_000099c0` + `FUN_00009a88` + `FUN_0000a26c(1)`); 0x0b GET mode;
   0x0c SET mode (same value → ack; else store + `FUN_0000a26c(1)` +
-  `FUN_0000732c()` reboot; ≥4 → error); 0x0d SET / 0x0e GET layout blocks;
-  0x0f restore defaults (0xff → `FUN_0000a7a0` + `FUN_00009504`; else
-  `FUN_0000a624(tab)`); 0x10 poll (copies input state from 0x20001814+4..+0xe);
-  0x11 SET lighting (`0x20002228+sub*0x30`; sub<5; sub==4 →
+  `FUN_0000732c()` reboot; ≥4 → error); 0x0d SET / 0x0e GET layout blocks
+  (copy details below); 0x0f restore defaults (0xff → `FUN_0000a7a0` +
+  `FUN_00009504`; else `FUN_0000a624(tab)`; calls `FUN_00009820` for tab 1,
+  `FUN_00009868` for tab 0 (a624(3) also calls it for tab 3) and
+  `FUN_0000a26c(1)`); 0x10 poll (11-byte
+  input state from state+0x104..+0x10e, see §3); 0x11 SET lighting
+  (`0x20002228+sub*0x30`; sub<5; sub==4 →
   `FUN_00009504`/`FUN_00001698`/`FUN_0000a26c(1)`), 0x12 GET; 0x13 hidden SET
-  (state @0x20001714+0x980: byte 1, u16 BE frame[3..4] → +0x981, byte frame[5]
-  → +0x983, u32 500 → +0x984; returns ack, no validation); 0x14/0x15 edit
-  pair = **Breath Down Time** (BE u16 id @cfg+0x122 = `0x0008`, value ms
-  @cfg+0x124; handlers 0x815a/0x8184); 0x16/0x17 lighting-effect modes;
+  (write-only dead state @0x20001714+0x980: byte 1, u16 BE frame[3..4] →
+  +0x981, byte frame[5] → +0x983, u32 500 → +0x984; no readers found); 0x14/0x15
+  edit pair = **Breath Down Time** (BE u16 id @cfg+0x15e = `0x0008`, value ms
+  @cfg+0x160; handlers 0x815a/0x8184; both consumed by the lighting engines,
+  see §5); 0x16/0x17 lighting-effect modes (4 mode bytes stored at
+  cfg+0x15c/+0x162/+0x188/+0x189, not at the lighting-table-relative offsets);
   0x18 GET (handler 0x824e: 24 B from 0x20002350 → reply, then u32
   [cfg+0x17c], u16 [cfg+0x180]; 30-byte reply) / 0x19 hidden SET (handler
   0x827c: reverse, then `FUN_00001698` + `FUN_0000a26c(1)` LED re-render);
-  0x04 flash (see §1); 0x0a hidden bootloader-region twin (flash 0x0..0x3000).
+  0x04 flash (see §1); 0x0a hidden bootloader-region writer (flash
+  0x0..0x3000, see §4).
 - Per-op jump targets (2027-01-01): 0x01→0x7cf4, 0x02→0x7d14, 0x04→0x7d54,
   0x06→0x82a6, 0x09→0x7d34, 0x0a→0x7e12, 0x0b→0x7ee6, 0x0c→0x7ec2,
   0x0d→0x7ef4, 0x0e→0x7fc8, 0x0f→0x8030, 0x10→0x80a0, 0x11→0x80d4,
   0x12→0x810e, 0x13→0x8136, 0x14→0x815a, 0x15→0x8184, 0x16→0x81dc,
   0x17→0x821e, 0x18→0x824e, 0x19→0x827c; unsupported ops →0x7dc4.
-- **0x0d does NOT validate the 12-byte token** — firmware memcpys the whole
-  33-byte C+B block (`frame+0x14`) to `0x20002379` blindly (tab 1) /
-  `0x20002379+0x21` (tab 2).
+- **0x0d/0x0e token and payload copies** (2027-01-01, live-verified): the
+  12-byte tail (`C[21..31]+B`, bytes 38..49 of the 50-byte payload) is **not
+  generated or validated** — it is the stale tail of the 64-byte static reply
+  buffer `0x20003a34`. The 0x0e handler writes only payload bytes 0..37
+  (tab + A16 + C21 on tab 1; tab + A16 + C33 on tab 2) and never touches
+  `r5+0x29..r5+0x34`; the common epilogue encrypts all 64 B in place with
+  AES-ECB (`FUN_00001814` → `FUN_0000178c`), so the next GET's untouched tail
+  is the previous reply's AES ciphertext at `0x29..0x34`. Live proof:
+  `tok2 == raw_reply1[0x29:0x35]` and `tok3 == raw_reply2[0x29:0x35]`.
+  On SET, tab 1 copies only **21 B** (`C[0..20]`, the 7×3 extra key codes)
+  from `frame+0x14` → `0x20002379` (cfg+0x18d) when payload length is 50 and
+  ignores the 12-byte tail; tab 2 copies the full **33 B** (`C[0..31]+B`)
+  from `frame+0x14` → `0x2000239a` (cfg+0x1ae). Tab 3 copies only A3 16 B →
+  cfg+0x2c. `0x0e 01`/`0x0e 02` reply payload is 50 B (reply length byte 0x34
+  = 52 = op/rand header 2 + payload 50; handler adds 0x21, common tail adds
+  0x11); `0x0e 03` is 17 B.
+  Tab-1 A[11..15] (cfg+0x17..0x1b) are not written by the firmware defaults
+  (`FUN_0000a624(1)` writes only 11 bytes) and no direct readers were found;
+  they are opaque NVM/stale bytes echoed back (live `ff ff ff 07 09`).
 - 0x02/0x09 string puzzle: statically op 0x02 copies from literal pointer
   0x4400 (holds Thumb code, strlen 6) while the live device and the captures
   return the version string @0x400 (`SS1010_SV1_V24_RC_20250124`); op 0x09
@@ -141,22 +165,95 @@ handler 0x423b). Distinct MemManage/BusFault/UsageFault vectors → Cortex-M4F.
 | 0x8088 | 0x20001998 | op 0x09 string ptr (RAM) |
 | 0x808c | 0x20000e38 | flash length var |
 | 0x8090 | 0x5aa56789 | magic (0x04 type3) |
-| 0x8094 / 0x8518 | 0x200021ec | **config block base** |
-| 0x8098 | 0x20002379 | layout tab1/2 C+B block (tab1 0x15 B, tab2 @+0x21 0x21 B) |
-| 0x809c / 0x8494 | 0x20001714 | misc state (0x980.. op 0x13; 0x9d9 dirty flag) |
-| 0x8488 | 0x20001814 | poll input state (u32 @+4, u32 @+8, u16 @+0xc, u8 @+0xe) |
+| 0x8094 / 0x8518 | 0x200021ec | **config block base** (NVM copy @ flash 0x38000) |
+| 0x8098 | 0x20002379 | layout tab1 C[0..20] (0x15 B = cfg+0x18d); tab2 @+0x21 = 0x2000239a (cfg+0x1ae, 0x21 B) |
+| 0x809c / 0x8494 | 0x20001714 | misc state (0x980.. op 0x13; 0x9c0/0x9c4/0x9d4 animation; 0x9d9 dirty flag; 0x9e0.. QEI debounce) |
+| 0x8488 | 0x20001814 | poll input state = state+0x100 (handler copies state+0x104/+0x108/+0x10c/+0x10e) |
 | 0x8490 | 0x20002228 | lighting table (config+0x3c), 5 × 0x30 |
-| 0x8498 | 0x20002350 | 30-byte block for 0x18/0x19 |
+| 0x8498 | 0x20002350 | 30-byte block for 0x18/0x19 (cfg+0x164) |
 | 0x849c | 0x42c80000 | float 100.0 |
 | 0x851c | 0x20003a35 | reply buf+1 |
 
-Config block @0x200021ec: +0x00 mode, +0x01 bulbs, +0x04 float brightness
-(SET = value/100.0), +0x08 reverse delay, +0x09 HID support, +0x0a debounce,
-+0x0c/+0x1c/+0x2c A16 tabs 1/2/3, +0x3c lighting table, +0x120/+0x126/+0x14c/
-+0x14d lighting-effect modes, +0x122/+0x124 edit id/value (BE u16), +0x164
-30-byte 0x18/0x19 block (24 B + u32 @+0x17c + u16 @+0x180), +0x182 kb hold BE u16, +0x184 steam
-reverse delay, +0x186 steam hold BE u16, +0x18b sensitivity, +0x18c KD,
-+0x1cf anti-touch.
+Config block @0x200021ec (`0x1d0` = 464 B, copied from flash 0x38000 at boot):
+
+| cfg offset | field |
+|---|---|
+| +0x00 | mode (0 eAcloud, 1 K&M, 2 Keyboard, 3 Steam) |
+| +0x01 | bulbs effect |
+| +0x04 | float brightness (0..1, wire value/100.0) |
+| +0x08 | reverse delay (1<<index ms) |
+| +0x09 | HID support |
+| +0x0a | debounce |
+| +0x0c / +0x1c / +0x2c | layout A16 tabs 1/2/3 (tab1/2 defaults write only the first 11 bytes, A[11..15] untouched) |
+| +0x13/+0x14/+0x15/+0x16 | tab1 A[7] VOL-L axis, A[8] VOL-L reverse, A[9] VOL-R axis, A[10] VOL-R reverse |
+| +0x33/+0x34/+0x37/+0x38 | tab3 A3[7] left digital, A3[8] left reverse, A3[11] right digital, A3[12] right reverse |
+| +0x3c | lighting table, 5 × 0x30 = 0xf0 B (sub*0x30, 12 LE floats each) |
+| +0x12c, +0x12e | u16 runtime timers, 1500 (0x5dc) |
+| +0x134, +0x138 | float breath range endpoints (0.0, 1.0) |
+| +0x13c, +0x140 | float ramp range endpoints (0.0, 1.0) |
+| +0x144..+0x14a | four u16 runtime timers, 1500 |
+| +0x14c..+0x158 | four floats: two gradient endpoint pairs (0.0,1.0,0.0,1.0) used by `FUN_00009ac4`/`FUN_00000914` |
+| +0x15c | fonts mode (0 Close, 1 Open) |
+| +0x15e | **edit id / ramp-up divisor** (u16, default 8; host reads `0x0008`) |
+| +0x160 | **Breath Down Time value** (u16 ms, default 500, init clamp 8..9999) |
+| +0x162 | buttons mode (0 Solid, 1 Animation) |
+| +0x164..+0x178 | six LE floats of the 0x18/0x19 block (defaults 0,1,1,120,1,1; unconsumed) |
+| +0x17c | u16 sequence trigger interval (init forces 40) |
+| +0x17e | u16 sequence fade divisor (init forces 240) |
+| +0x180 | u16 sequence post-fade parameter (init forces 100; consumed into write-only state+0x9d4) |
+| +0x182 | u16 keyboard hold time (wire BE u16, default 200, 1..999) |
+| +0x184 | u8 Steam reverse delay (default 8, 0..200) |
+| +0x186 | u16 Steam hold time (wire BE u16, default 200, 1..999) |
+| +0x188 | side mode (0..3) |
+| +0x189 | center mode (0..1) |
+| +0x18a | magic byte `0x12` (if not 0x12, boot resets config to defaults) |
+| +0x18b | sensitivity (0..4) |
+| +0x18c | KD (1..5) |
+| +0x18d..+0x1ad | layout tab1 stored block (33 B region; only C[0..20] 21 B written via 0x0d) |
+| +0x1ae..+0x1ce | layout tab2 stored block (33 B: C[0..31]+B) |
+| +0x1cf | anti-touch (0/1) |
+
+Config init/validation at `0x8cec..0x90ba`: copies 0x1d0 B from flash
+0x38000; validates/defaults all fields; if cfg+0x18a != 0x12 resets to
+defaults (`FUN_0000a7a0` + `FUN_0000a624(1..3)` + save); sets runtime fields
+above; fills 0xff bytes in the layout blocks with 0; initialises the
+0x18-block floats if first u32 == 0xffffffff and **always forces**
+cfg+0x17c=40, +0x17e=240, +0x180=100; then calls `FUN_00009ac4`,
+`FUN_00001698`, `FUN_00009504`, `FUN_0000a26c(1)` on reset.
+
+### Input path and poll (`0x10`)
+
+`0x10` reply payload = 11 bytes copied from state `0x20001814`:
+bytes 0..3 = state+0x104..+0x107, bytes 4..7 = state+0x108..+0x10b,
+bytes 8..9 = state+0x10c..+0x10d, byte 10 = state+0x10e.
+The two QEI sample handlers (`0x8b68` left, `0x8c2c` right) write:
+left high byte → +0x10b, left low byte → +0x10c; right high → +0x10d,
+right low → +0x10e. So poll bytes 7..8 = raw left QEI 16-bit value big-endian
+and bytes 9..10 = raw right QEI 16-bit value big-endian. Bytes 0..6 are
+input/flag bytes at +0x104..+0x10a (read by font/button LED code `0x4320` /
+`0x90f4` as per-group active flags); the exact writer of those bytes in the
+USB/input ISR path was not isolated (the 0x8520 region is unanalyzed).
+
+QEI handlers `0x8b68`/`0x8c2c` operate on a 16-bit sample: bit 9 = new sample
+flag, bit 8 = direction; debounce counter (state+0x9e2/+0x9e3, reset on
+direction change, accept after 3) then stores sample in state+0x68/+0x69.
+Direction invert via low byte `0xff - low`: left if mode==1 && cfg+0x14==1,
+or mode==3 && cfg+0x34==1 && cfg+0x33==0; right if mode==1 && cfg+0x16==1,
+or mode==3 && cfg+0x38==1 && cfg+0x37==0. Then calls callbacks through
+function pointers `0x20000de0/0x20000de8` (left) and
+`0x20000de4/0x20000dec` (right). `FUN_00003644`/`FUN_00003680` read the
+current raw left/right knob counters.
+
+### Mode-combo detector (`FUN_00005468`)
+
+Polls button inputs at GPIO register bytes `0x40004880` (7 signals at offsets
+0,1,4,0x10..0x13) every main-loop iteration. When a chord matches one of
+several patterns it must hold for 3000 ticks; then writes target mode to
+state+0 (`FUN_0000a26c(1)` + reboot via `0x732c`), sets state+3=1, +0x18=1000
+and state+0x280=0x32 for a pending mode switch; releasing resets the counter
+and clears state+3. When mode==0 (eAcloud) cfg+0x1cf anti-touch gating is
+checked (`state[0x1cf] != 1` bypass). Exact physical button-to-GPIO mapping
+not decoded; physical mode switching is already live-verified via 0x0c.
 
 Helpers: `FUN_00000298` strlen, `FUN_00000250` memcpy, `FUN_000002a6` memcmp,
 `FUN_00001770` byte-sum checksum, `FUN_00001814(ptr,len)` per-16B-block
@@ -188,7 +285,7 @@ layout:
 | offset | size | storage | live default (GET 0x18) |
 |---|---|---|---|
 | 0 | 24 | `0x20002350` (= cfg+0x164) | six LE f32: `0.0, 1.0, 1.0, 120.0, 1.0, 1.0` |
-| 24 | 4 | cfg+0x17c | `28 00 f0 00` (LE u32 `0x00f00028`; u16s 40 and 240) |
+| 24 | 4 | cfg+0x17c (u16) + cfg+0x17e (u16) | `28 00 f0 00`: trigger interval 40, fade divisor 240 |
 | 28 | 2 | cfg+0x180 | `64 00` (LE u16 100) |
 
 - `0x18` GET (handler 0x824e): `memcpy` 24 B from `0x20002350` to the reply,
@@ -197,23 +294,91 @@ layout:
   the u32 to cfg+0x17c and the u16 to cfg+0x180, then calls
   `FUN_00001698` + `FUN_0000a26c(1)` (same LED re-render path as lighting SET
   sub 4). Never send.
+- **Consumers (confirmed 2027-01-01)**: the six floats cfg+0x164..+0x178 have
+  **no reader anywhere** in the image (Ghidra xrefs + full constant/literal
+  scan + manual scan of the undecoded 0x8520..0x90dc gaps); they are stored and
+  echoed by 0x18/0x19 but unused. The tail is consumed only by the main
+  lighting engine `FUN_000058a4` (Start-button animation sequence): when
+  buttons mode cfg+0x162==1 and state+0x9c4==2, tick counter `0x20000bec`
+  modulo u16 cfg+0x17c (40) starts a 13-step sequence over LED index arrays
+  `0x20000d27`/`0x20000d34`; after 13 steps it computes the fade step
+  `brightness(cfg+4) * cfg+0x8c / (float)(cfg+0x17e >> 3)` (default 30 steps)
+  and state 3 decrements 13 LED intensities until the first reaches 0, then
+  copies u16 cfg+0x180 to state+0x9d4 and sets dirty flag state+0x4c=1.
+  `state+0x9d4` is never read anywhere (dead), and state value 4 is never
+  stored to state+0x9c4, so that branch is unreachable. Config init
+  overwrites cfg+0x17c/+0x17e/+0x180 to 40/240/100 every boot, so 0x19 writes
+  to the tail cannot persist a reboot.
 - `0x13` (handler 0x8136): sets byte `1` at `0x20001714+0x980`, stores
   frame[3..4] as BE u16 at +0x981, frame[5] at +0x983, and the constant
-  `0x1f4` (500) as u32 at +0x984; acks with no validation. Never send.
-- Semantics of both are unknown; the 0x18 values look like LED calibration /
-  effect parameters (gains and timings), and the earlier config-map offsets
-  `+0x140/+0x144` were a base slip — they are offsets from the lighting-table
-  base `0x20002228` (`+0x140` = `0x20002368` = cfg+0x17c).
+  `0x1f4` (500) as u32 at +0x984; acks with no validation. **Write-only /
+  dead**: no reader of +0x980..+0x984 exists in decoded or undecoded regions
+  and no literal points there. Never send.
+- The earlier config-map offsets `+0x140/+0x144` were a base slip — they are
+  offsets from the lighting-table base `0x20002228` (`+0x140` = `0x20002368`
+  = cfg+0x17c).
 
 Implemented in firmware, never sent by the vendor app, never exposed by our
 tool's named commands:
 
 | op | what it does | why it is forbidden |
 |---|---|---|
-| `0x0a` | flash writer for the **bootloader region** (flash 0x0..0x3000), same state machine as 0x04 | can brick the bootloader |
-| `0x13` | hidden timer/state trigger (state @0x20001714+0x980: 1, u16 BE frame[3..4], byte frame[5], u32 500) | semantics unknown |
-| `0x19` | hidden SET twin of 0x18 (writes 24 B @0x20002350 = cfg+0x164 + u32 cfg+0x17c + u16 cfg+0x180, re-renders LEDs) | semantics unknown |
-| `0x09` | GET → bootloader version string | harmless (read-only); the only hidden op that was probed live |
+| `0x0a` | flash writer for the **bootloader region** (flash 0x0..0x3000): type1 erases 0x0..0x3000 and stores expected length; type2 writes chunks at frame offset directly (no base); type3 verifies flash 0..len and reboots; type `0x0a` in payload[0] is a reboot request (0x732c) | can brick the bootloader |
+| `0x13` | hidden timer/state trigger (state @0x20001714+0x980: 1, u16 BE frame[3..4], byte frame[5], u32 500); write-only/dead | unused in this build |
+| `0x19` | hidden SET twin of 0x18 (writes 24 B @0x20002350 = cfg+0x164 + u32 cfg+0x17c + u16 cfg+0x180, re-renders LEDs); tail only affects Start animation | reserved/experimental |
+| `0x09` | GET → bootloader version string (@RAM 0x20001998) | harmless (read-only); the only hidden op that was probed live |
 
 `f2pe set <op> <hex>` forwards **any** opcode without a guard — the only thing
 standing between an agent and `0x0a` is the rule in `AGENTS.md`.
+
+Bootloader version string: the live device returns
+`SS900_FPS_BOOT_V001_RC_20230424`; the app image contains the prefix
+`SS900_FPS_BOOT` at offset `0x362c` followed by pointer `0x20001998`
+(state+0x284). The suffix `_V001_RC_20230424` is not present in the app
+image, so the full string is supplied at runtime (by the bootloader into that
+shared RAM area); the static origin remains unresolved.
+
+## 5. Lighting engines, Breath Down Time, gradient pairing
+
+- `FUN_000058a4` (called each cycle from `FUN_00001a38`): 7 button LEDs +
+  Start animation sequence and side/center effects. Uses cfg+0x15c (fonts
+  mode), cfg+0x162 (buttons/START animation mode), cfg+0x160 Breath Down Time
+  for fade ramps:
+  `step = (entry_intensity * brightness) / ((cfg+0x160 + 8) >> 3)`.
+- `FUN_0000682c` (also from `FUN_00001a38`): second lighting engine (transition
+  states); uses `cfg+0x15e` as step divisor for ramp-up
+  `step = (entry_intensity * brightness) / (float)cfg+0x15e`, and cfg+0x160
+  as divisor for the slower ramp `step = intensity * brightness /
+  (float)(cfg+0x160 + 8)`. Thus `0x14`/`0x15` edit id is not merely an echo:
+  changing cfg+0x15e changes transition timing.
+- `FUN_00000914` (called from `FUN_000058a4`): center/side effects; reads
+  cfg+0x188 (side mode; 0 solid, 1 breathing, 2 gradient, 3 gradient
+  breathing), cfg+0x189 (center mode; 0 solid/1 breathing), cfg+0x134/+0x138
+  range endpoints, runtime accumulators at state+0x9e8..; writes working
+  color table `0x200030c4` and sets dirty flag state+0x4c=1.
+- `FUN_00009ac4` (init + offsets): sets runtime timers state+0x98c/+0x98e/
+  +0x998/+0x99a=1500; computes ramp steps from cfg+0x13c/+0x140 and
+  cfg+0x134/+0x138 into state+0x190..+0x1a0; computes two gradient endpoint
+  steps `(end-start)/187.0` from cfg+0x14c..+0x158 into `0x200020b8`/
+  `0x200020c0`.
+- **Gradient pairing resolved**: `FUN_00009504` reads four RGB triplets at
+  lighting+0xa8/+0xb4/+0xc0/+0xcc (= cfg+0xe4/+0xf0/+0xfc/+0x108:
+  Left0Side, Left1Side, Right0Side, Right1Side). It pairs **adjacent** points:
+  Left0→Left1 generates the 7-pixel ramp at `0x200020fc`, Right0→Right1 the
+  ramp at `0x20002150` (0x200020fc+0x54), each interpolated over 7 steps with
+  `(end-start)/6` per channel. `FUN_00000914` consumes the first ramp with
+  LED index array `0x20000d17` and the second with `0x20000d1e`.
+
+## 6. Non-volatile storage
+
+- Config block (`0x1d0` B) persists at **flash 0x38000..0x387ff** (0x800 B
+  region; bytes after 0x1d0 are 0xff padding). `FUN_0000a26c(1)` pads a
+  stack buffer to 0x800 B, copies cfg, calls `FUN_0000a21c`, erases 0x38000
+  region (`FUN_00001d54`), writes 0x200 words via `FUN_00001ea4`, finishes
+  with `FUN_00001d40`. Boot init `0x8cec` reads the same 0x38000 region and
+  copies the first 0x1d0 B into cfg. Callers: 0x06 SET, 0x0c mode set,
+  0x0d/0x0f/0x11/0x14/0x16/0x17/0x19 writes, init reset.
+- App firmware update (`0x04` type 3 after checksum verify) erases 0x39000
+  page, writes magic `0x5aa56789` at 0x39000, then reboots; `0x0a` type 3
+  only verifies + reboots (no magic write). The app image is written at
+  flash 0x1d000..0x36000 (length <=0x19000); bootloader region 0x0..0x3000.

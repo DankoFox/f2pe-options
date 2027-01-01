@@ -76,44 +76,62 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   ENTER, baseline-subtracted raw-report capture on the hidraw node). Purpose
   unknown; the "Spixxtxxls" accessory tooltip guess is unverified. The device
   was restored to eAcloud, HID off, after testing.
-- **Hidden `0x18`/`0x19` block + `0x13` trigger disassembled** (2027-01-01):
-  handler addresses for every opcode mapped from the dispatcher TBB;
-  `0x18`/`0x19` is a 30-byte block (24 B @`0x20002350` = cfg+0x164, u32
-  cfg+0x17c, u16 cfg+0x180; SET re-renders LEDs via `FUN_00001698` +
-  `FUN_0000a26c(1)`); `0x13` writes a 6-field state block at
-  `0x20001714+0x980` with a hard-coded 500 constant. Layout in
-  [firmware.md](firmware.md#the-0x1819-block-30-b-and-0x13-hidden-trigger--decoded-2027-01-01);
-  semantics still unknown. See
-  [handoff-firmware-open-questions.md](handoff-firmware-open-questions.md).
+- **Hidden opcode semantics resolved** (2027-01-01): the `0x18`/`0x19` six
+  floats (cfg+0x164..+0x178) are stored/echoed but have no firmware reader;
+  tail cfg+0x17c (40) and cfg+0x17e (240) drive the Start-button 13-LED
+  sequence/fade in `FUN_000058a4`; cfg+0x180 (100) is copied to never-read
+  state+0x9d4; init forces the tail values every boot. `0x13`'s 6-field state
+  block at `0x20001714+0x980` is write-only/dead. Details in
+  [firmware.md](firmware.md#the-0x1819-block-30-b-and-0x13-hidden-trigger--decoded-2027-01-01).
+- **Layout token + tab1 A[11..15]** (2027-01-01): the 12-byte token is stale
+  tail of the static 64-byte reply buffer (`0x20003a34+0x29..+0x34`, previous
+  reply's AES ciphertext), live-proven; 0x0e never writes it and 0x0d tab 1
+  ignores it (copies only 21 B C[0..20]); tab 2 copies all 33 B. Tab1
+  A[11..15] are not written by firmware defaults and have no direct readers;
+  opaque NVM/echo bytes. See
+  [layout-blocks.md](layout-blocks.md#the-12-byte-tail-previously-called-the-token).
+- **Breath Down Time consumer + offset fix** (2027-01-01): wire `0x14`/`0x15`
+  edit id is cfg+0x15e (default 8) and value cfg+0x160 (default 500), not
+  cfg+0x122/+0x124. Both are consumed as fade-step divisors in
+  `FUN_0000682c` and `FUN_000058a4` (Breath Down Time uses `(value+8)>>3`).
+  See [firmware.md](firmware.md#5-lighting-engines-breath-down-time-gradient-pairing).
+- **Gradient control-point pairing resolved** (2027-01-01): `FUN_00009504`
+  reads Left0Side/Left1Side/Right0Side/Right1Side and pairs adjacent entries
+  (Left0→Left1, Right0→Right1) into two 7-pixel ramps at `0x200020fc` and
+  `0x20002150`; `FUN_00000914` consumes them via LED arrays `0x20000d17` /
+  `0x20000d1e`. See [lighting.md](lighting.md#firmware-side-lighting-model).
+- **Input/QEI, config persistence, bootloader region** (2027-01-01):
+  QEI sample handlers `0x8b68`/`0x8c2c` write state+0x10b..0x10e so the 0x10
+  poll returns raw QEI0/QEI1 16-bit values big-endian at payload bytes 7..10;
+  pops decoded (0x9820 mouse axes, 0x9868 Steam layout, 0x99c0 knob hold
+  config). Config persists at flash 0x38000..0x387ff (`FUN_0000a26c`); app
+  update writes magic `0x5aa56789` at 0x39000; `0x0a` erases/writes bootloader
+  region 0x0..0x3000 and differs (no magic write). Mode-combo detector
+  `FUN_00005468` decoded (GPIO 0x40004880, 3000-tick hold, state target mode).
+  See [firmware.md](firmware.md).
 
 ## Still open
 
-1. **`0x18`/`0x19` block semantics** (30 B; layout decoded: 24 B six floats
-   @cfg+0x164, u32 cfg+0x17c, u16 cfg+0x180; SET re-renders LEDs) and the
-   **hidden `0x13` trigger** (state @`0x20001714+0x980`, hard-coded 500) —
-   who reads those values and what they control.
-2. **The 12-byte token's generation rule** (firmware `0x0d` ignores it — stored
-   blindly); meaning of tab1 A[11..15] (firmware-owned, echoed back).
-3. **`0E8F:1223` control channel** — confirmed live that the vendor node is
+1. **`0E8F:1223` control channel** — confirmed live that the vendor node is
    still found by report descriptor in Keyboard mode; keep an eye on it.
-4. **`.cyacd2` support** (alternative Cypress PSoC bootloader format in the
-   vendor file dialog) — not captured, unknown handling in the exe.
-5. **Firmware RE still to do**: input path / `0x10` reply generator at
-   `0x20001814`; QEI knob engine (IRQ84/85, `FUN_00003644`/`FUN_00003680`);
-   lighting engine details; mode machine + USB identity descriptors; NVM
-   persistence map; bootloader (`0x0a` path, `SS900_FPS_BOOT` string); consumer
-   of the Breath Down Time value (`cfg+0x124`).
-6. **Left/right pairing of the four gradient control points** in firmware
-   (`DAT_00009814`) — unresolved, so the GUI's V diagram places them by
-   convention ([lighting.md](lighting.md)).
+2. **`.cyacd2` support**: the exe file-dialog filter string mentions
+   `*.cyacd2` and an `.skystar` extension, but no Cypress parser strings/code
+   path were found; the known loader requires 0x4B000-byte `.skystar` with
+   JSON, so `.cyacd2` appears to be an unused filter entry. Confirm only if a
+   sample `.cyacd2` file becomes available.
+3. **HID Support byte (`cfg+0x09`) purpose** — firmware stores and validates
+   it, but live tests show no behavioral change; consumer not identified.
+4. **Input flag writer / USB descriptors**: bytes 0..6 of the 0x10 poll
+   (`state+0x104..+0x10a`) are read by font LED code but their writer in the
+   USB/input path was not isolated (undecoded 0x8520 region); exact physical
+   chord/GPIO mapping of `FUN_00005468` mode combo detector not decoded.
+5. **Bootloader string origin**: app image holds `SS900_FPS_BOOT` at 0x362c
+   (pointer 0x20001998); full live suffix `_V001_RC_20230424` is supplied at
+   runtime, static origin unresolved.
 
 ## Next steps (suggested order)
 
-1. Resume the firmware investigation from
-   [handoff-firmware-open-questions.md](handoff-firmware-open-questions.md)
-   (0x18/0x19 consumers, 0x13 fields, token rule, tab1 A[11..15], cfg+0x124
-   consumer, QEI/input/lighting engine).
-2. Optional GUI polish: redesign the layout closer to the original exe, in
+1. Optional GUI polish: redesign the layout closer to the original exe, in
    smaller sections.
 
 ## Non-code follow-ups
