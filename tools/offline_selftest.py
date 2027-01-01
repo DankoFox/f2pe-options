@@ -4,7 +4,8 @@ decrypted capture corpus (work/decrypted_config.txt).
 
 Every captured config frame must round-trip byte-for-byte through
 parse_state/build_state, parse_block/build_block and parse_lighting/
-build_lighting. No device access; exits non-zero on any mismatch.
+build_lighting, and the vendor-descriptor + tab-3 (Steam) block helpers must
+behave as verified live. No device access; exits non-zero on any mismatch.
 """
 import os
 import re
@@ -68,6 +69,36 @@ def main():
     if f2pe.build_state(st) != b'\x01' + live[1:]:
         bad += 1
         print('MISMATCH live state payload')
+
+    # vendor descriptor: the structural match must accept both the eAcloud and
+    # the Steam-mode descriptor and reject non-vendor / truncated descriptors
+    steam_desc = bytes.fromhex(
+        '0600ff0901a10119012940150026ff0075089540810019012940150026ff00750895409100c0')
+    for nm, rd in (('eAcloud', f2pe.VENDOR_DESC), ('Steam', steam_desc)):
+        if not f2pe.is_vendor_descriptor(rd):
+            bad += 1
+            print('MISMATCH is_vendor_descriptor(%s) did not match' % nm)
+    for nm, rd in (('empty', b''), ('truncated', f2pe.VENDOR_DESC[:21]),
+                   ('gamepad', bytes.fromhex('05010905a1010901a100'))):
+        if f2pe.is_vendor_descriptor(rd):
+            bad += 1
+            print('MISMATCH is_vendor_descriptor(%s) should not match' % nm)
+    if not (f2pe.is_vendor_descriptor(f2pe.STEAM_VENDOR_DESC)
+            and f2pe.STEAM_VENDOR_DESC == steam_desc):
+        bad += 1
+        print('MISMATCH STEAM_VENDOR_DESC constant')
+
+    # tab-3 (Steam) block: build must return the 17-byte [03][A3] payload
+    # (C/B not required) and parse must round-trip it
+    a3 = bytes.fromhex('0001020304050b00001e1e00001f1f00')
+    p3 = f2pe.build_block(3, a3, b'', None)
+    if p3 != bytes([3]) + a3 or len(p3) != 17:
+        bad += 1
+        print('MISMATCH build_block tab 3: %s' % p3.hex())
+    if f2pe.parse_block(p3) != (3, a3, b'', None):
+        bad += 1
+        print('MISMATCH parse_block tab 3 round-trip')
+
     print('offline selftest:', ', '.join('%s=%d' % kv for kv in sorted(counts.items())),
           '->', 'ALL OK' if bad == 0 else '%d BAD' % bad)
     return 0 if bad == 0 else 1

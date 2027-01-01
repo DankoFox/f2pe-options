@@ -19,13 +19,13 @@ mode switch, and the UI disables when the controller is unplugged.
 | *(Globe setup panel)* | Always visible because it applies to every mode: Bulbs Effect, Brightness, HID Support, Debounce Time, KD Debounce, Sensitivity, FX-R+FX-L+START anti-accidental touch — applied on change with readback verification |
 | Keyboard && Mouse | Key mapping per button (up to 4 simultaneous keys: Key 1 main + Keys 2–4, readable key-name pickers), **Record…** captures a real key combination, VOL-L/VOL-R axis + reverse; apply / restore defaults |
 | Keyboard | Key mapping for the keyboard-only layout (7 buttons + 4 knob-rotation actions VOL-L/VOL-R CW/CCW, key-name pickers), **Knob time** group (Reverse Delay + Hold Time), Record… capture, apply / restore defaults |
-| Steam | Read-only decode of the Steam/PS4 layout block (work in progress) |
+| Steam | PS4 button mapping for the Steam layout: BT-A…BT-D, FX-L, FX-R, START map to PS4 actions (30-item combo), and both knobs run in analog (stick-axis) or digital (rotation-action) mode with reverse; apply / restore defaults. Fields per [layout-blocks.md](layout-blocks.md#tab-3--steam) |
 | Light Setup | 2×2 grid: buttons, fonts ("All 8 lights"), side, center. Each swatch shows a colour bar and opens a colour picker; effect combos sit below each group; Restore default. The side group draws a ~70° V following the controller outline and previews the live side colours |
 | Firmware | Preview a `.skystar` (or raw `.bin`) offline, then flash with explicit confirmation and progress |
 
 - Gameplay tabs (Keyboard && Mouse / Keyboard / Steam) are editable only when
   the controller is in that exact mode; otherwise a notice explains why and how
-  to switch. Steam is greyed out in the mode combo (work in progress).
+  to switch.
 - Every SET is verified by reading the value back; a timestamped activity log
   is shown at the bottom.
 
@@ -43,8 +43,9 @@ f2pe lighting                       # lighting table (HSV swatches)
 f2pe lighting-set 0 --hsv 30,0.7,1  # edit a swatch (repeatable), or --float i=v
 f2pe lighting-mode [--set 0,1,2,0]  # read / set fonts,buttons,side,center effects
 f2pe knob [--offset N]              # layout-tab block 0x0e 01 (read-only)
-f2pe knob-set --byte 8=1            # layout block: 0-based payload index 8 = A[7] (VOL-L axis)
-f2pe mode eacloud|km                # switch mode (the device reboots)
+f2pe knob-set --tab 3 --byte 1=1    # layout block RMW; --tab 1|2|3 (3 = Steam),
+                                    #   0-based payload index 1 = A[0] (Square->Fork)
+f2pe mode eacloud|km|keyboard|steam  # switch mode (the device reboots)
 f2pe edit 250                       # numeric edit field (op 0x14)
 f2pe restore                        # restore defaults
 f2pe get 18 [hex]                   # raw GET
@@ -61,8 +62,8 @@ f2pe selftest                       # offline flash-frame self-test (needs the a
 | `set-state` | `--brightness`, `--debounce`, repeatable `--field idx=value`; readback verified |
 | `lighting` / `lighting-set SUB` | table read / read-modify-write edit with `--hsv h,s,v` or `--float i=v` (repeatable); sub 4 has only 7 meaningful floats, the tail is preserved; re-sends sub 4 so the firmware renders the change |
 | `lighting-mode` | GET `0x16` / SET `0x17`; `--set b0,b1,b2,b3` = fonts, buttons, side, center (values in [lighting.md](lighting.md#effect-modes-0x16-get--0x17-set)) |
-| `knob` / `knob-set` | layout-tab block; `knob-set --byte idx=value` (0-based into the 50-byte payload: 0=tab, 1..16=A) does GET→modify→SET, echoes the token from the latest GET, and verifies by readback |
-| `mode` | `eacloud` or `km` only; fire-and-forget because the device reboots |
+| `knob` / `knob-set` | layout-tab block; `knob-set [--tab 1\|2\|3] --byte idx=value` (0-based into the payload: 0=tab, 1..16=A; byte 0 is rejected) does GET→modify→SET, echoes the token from the latest GET, and verifies by readback; `--tab 3` edits the 17-byte Steam block |
+| `mode` | `eacloud`, `km`, `keyboard` or `steam`; fire-and-forget because the device reboots. In Steam mode the vendor channel is on interface 1 of `054C:05C4` — see [troubleshooting.md](troubleshooting.md#steam-mode-hid_playstation-kills-the-vendor-hidraw) if no node is found |
 | `edit VALUE` | op `0x14` numeric edit field (id `0x0008`) |
 | `restore` | op `0x0f` restore defaults |
 | `get` / `set` | raw opcode access; **`set` forwards any opcode with no safety guard — never send `0x0a`, `0x13` or `0x19`** ([firmware.md](firmware.md#4-hidden-opcodes--never-send)) |

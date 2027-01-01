@@ -22,8 +22,30 @@ import time
 from . import aes
 
 KSTATIC = bytes.fromhex('07080c4336575936200c090000000000')
+# eAcloud-mode vendor report descriptor (interface 2).
 VENDOR_DESC = bytes.fromhex(
     '0600ff0901a10119012940150026ff00750895408100190129409100c0')
+# Steam-mode vendor report descriptor (interface 1 of the DualShock 4 identity,
+# 054C:05C4): same collection, but repeats `15 00 26 ff 00 75 08 95 40` before
+# the output collection.
+STEAM_VENDOR_DESC = bytes.fromhex(
+    '0600ff0901a10119012940150026ff0075089540810019012940150026ff00750895409100c0')
+# Common prefix of both descriptors (usage page 0xFF00, usage 1, 64x8-bit input
+# report). The vendor node is matched structurally on this prefix — an exact
+# byte match would miss the Steam-mode descriptor.
+VENDOR_DESC_PREFIX = bytes.fromhex(
+    '0600ff0901a10119012940150026ff00750895408100')
+
+
+def is_vendor_descriptor(rd):
+    """True if rd is the F2PE vendor control report descriptor.
+
+    Accepts both the eAcloud (VENDOR_DESC) and the Steam (STEAM_VENDOR_DESC)
+    variants, which share the prefix VENDOR_DESC_PREFIX and differ only in an
+    extra input-limits block before the output collection.
+    """
+    return rd.startswith(VENDOR_DESC_PREFIX)
+
 
 # Mode switch (opcode 0x0c) value <-> USB VID:PID. eAcloud is the default;
 # each other mode re-enumerates under its own PID. 1223/1225 are tentative
@@ -34,12 +56,11 @@ VENDOR_DESC = bytes.fromhex(
 MODE_NAMES = ['eAcloud', 'Keyboard & Mouse', 'Keyboard', 'Steam']
 MODE_BY_PID = {
     (0x1ccf, 0x1014): 0,   # eAcloud
-    (0x054c, 0x05c4): 3,   # Steam = DualShock 4 spoof (no vendor control channel)
+    (0x054c, 0x05c4): 3,   # Steam = DualShock 4 identity, vendor channel on if 1
 }
-# In Steam mode the controller presents as a genuine Sony DualShock 4
-# (054c:05c4) and does NOT expose the 0xFF00 vendor control channel, so it
-# cannot be reached over USB until switched back with the physical key combo
-# (hold Start+FX-L+FX-R+BT-A for >3 s).
+# In Steam mode the controller presents as a Sony DualShock 4 (054c:05c4);
+# its interface 1 IS the 0xFF00 vendor control channel (matched by
+# is_vendor_descriptor), so the tool reaches it normally over USB.
 
 # ---------------------------------------------------------------- framing
 
@@ -87,8 +108,10 @@ def find_vendor_hidraw():
 
 def detect_steam_ds4():
     """Return (vid, pid) if the controller is enumerating as a DualShock 4
-    (Steam mode), else None. Steam mode has no vendor control channel, so the
-    config tool cannot reach it and the user must use the physical key combo."""
+    (Steam mode), else None. Only used for the no-vendor-node error hint: in
+    Steam mode the vendor channel is interface 1 of the DS4 identity and is
+    normally found, so a DS4 without a vendor node means the enumeration is
+    incomplete (replug) or it is a genuine Sony pad."""
     for u in glob.glob('/sys/bus/usb/devices/*/idVendor'):
         try:
             vid = int(open(u, 'rb').read().strip(), 16)
@@ -108,7 +131,7 @@ def find_vendor_hidraw_info():
             rd = open(os.path.join(dev, 'report_descriptor'), 'rb').read()
         except OSError:
             continue
-        if rd != VENDOR_DESC:
+        if not is_vendor_descriptor(rd):
             continue
         usbdev = os.path.join(dev, '..', '..')  # .../1-10 (the USB device)
         vid = pid = None
@@ -135,7 +158,7 @@ def resolve_mode(vid, pid, product=''):
     Keyboard & Mouse and Keyboard-only BOTH enumerate as 0E8F:1223 and are
     distinguished by the USB product string ("F2PE keyboard&mouse mode" vs
     "F2PE keyboard mode"), NOT by the PID. Steam mode presents as a Sony
-    DualShock 4 (054C:05C4) with no vendor control channel."""
+    DualShock 4 (054C:05C4) whose interface 1 is the vendor control channel."""
     if (vid, pid) == (0x1ccf, 0x1014):
         return 0
     if (vid, pid) == (0x054c, 0x05c4):
@@ -156,8 +179,9 @@ class Device:
             ds4 = detect_steam_ds4()
             if ds4:
                 raise SystemExit('controller is in Steam mode (DualShock 4 %04X:%04X) '
-                                 'which has no config channel — hold Start+FX-L+FX-R+BT-A '
-                                 'for 3 s to return to eAcloud' % ds4)
+                                 'but its vendor control channel was not found — replug '
+                                 'it, or hold Start+FX-L+FX-R+BT-A for 3 s to return '
+                                 'to eAcloud' % ds4)
             raise SystemExit('F2PE vendor control hidraw node not found')
         self.prefix = prefix
         self.verbose = verbose
@@ -341,8 +365,12 @@ def parse_block(raw):
 
 
 def build_block(tab, A, C, B):
+    """Build a 0x0d SET payload: tab 1/2 = [tab][A16][C32][B1] (50 bytes),
+    tab 3 (Steam) = [03][A3 16] (17 bytes, no C/B)."""
     if len(A) != 16:
         raise ValueError('A must be 16 bytes')
+    if tab == 3:
+        return bytes([3]) + bytes(A)
     if len(C) != 32 or B is None:
         raise ValueError('C (32 bytes) and B are required for a 0x0d payload')
     return bytes([tab]) + bytes(A) + bytes(C) + bytes([B])
@@ -523,10 +551,11 @@ def cmd_set_state(args, dev):
 
 
 def cmd_mode(args, dev):
-    val = {'eacloud': 0, 'km': 1}[args.mode]
+    val = {'eacloud': 0, 'km': 1, 'keyboard': 2, 'steam': 3}[args.mode]
     print('mode SET payload:', bytes([val]).hex())
-    r = dev.set(0x0c, bytes([val]))
-    print('ack:', r.hex() or '(empty)', '(device will reboot/re-enumerate)')
+    # fire-and-forget: the device reboots before the ack is written back
+    dev.set_noreply(0x0c, bytes([val]))
+    print('sent (no reply expected; device will reboot/re-enumerate)')
 
 
 def cmd_edit(args, dev):
@@ -647,20 +676,29 @@ def cmd_knob(args, dev):
 
 
 def cmd_knob_set(args, dev):
-    cur = bytearray(dev.get(0x0e, b'\x01'))
-    if len(cur) != 50:
-        raise SystemExit('unexpected 0x0e 01 len %d' % len(cur))
+    tab = args.tab
+    cur = bytearray(dev.get(0x0e, bytes([tab])))
+    want = 17 if tab == 3 else 50
+    if len(cur) != want:
+        raise SystemExit('unexpected 0x0e %02d len %d' % (tab, len(cur)))
     for spec in args.byte or []:
         i, v = spec.split('=')
-        cur[int(i, 0)] = int(v, 0)
-    print('0x0d SET payload: %s' % cur.hex())
-    r = dev.set(0x0d, bytes(cur))
+        i = int(i, 0)
+        if i == 0:
+            raise SystemExit('byte 0 is the tab selector; edit fields start at 1 (A[0])')
+        cur[i] = int(v, 0)
+    t, A, C, B = parse_block(bytes(cur))
+    if t != tab:
+        raise SystemExit('tab byte changed %d -> %d; refusing' % (tab, t))
+    payload = build_block(t, A, C, B)
+    print('0x0d SET payload: %s' % payload.hex())
+    r = dev.set(0x0d, payload)
     print('ack:', r.hex() or '(empty)')
-    back = dev.get(0x0e, b'\x01')
+    back = dev.get(0x0e, bytes([tab]))
     bad = []
     for spec in args.byte or []:
         i, v = spec.split('=')
-        if len(back) != 50 or back[int(i, 0)] != int(v, 0):
+        if len(back) != want or back[int(i, 0)] != int(v, 0):
             bad.append(spec)
     print('readback:', 'OK' if not bad else 'MISMATCH %s' % ', '.join(bad))
     if bad:
@@ -706,7 +744,8 @@ def main():
     p = sub.add_parser('set-state'); p.add_argument('--brightness', type=int)
     p.add_argument('--debounce', type=int); p.add_argument('--field', action='append')
     p.set_defaults(fn=cmd_set_state)
-    p = sub.add_parser('mode'); p.add_argument('mode', choices=['eacloud', 'km']); p.set_defaults(fn=cmd_mode)
+    p = sub.add_parser('mode'); p.add_argument('mode', choices=['eacloud', 'km', 'keyboard', 'steam'])
+    p.set_defaults(fn=cmd_mode)
     p = sub.add_parser('edit'); p.add_argument('value', type=int); p.set_defaults(fn=cmd_edit)
     p = sub.add_parser('restore'); p.set_defaults(fn=cmd_restore)
     p = sub.add_parser('get'); p.add_argument('op'); p.add_argument('hex', nargs='?'); p.set_defaults(fn=cmd_get)
@@ -720,6 +759,8 @@ def main():
     p.set_defaults(fn=cmd_lighting_mode)
     p = sub.add_parser('knob'); p.add_argument('--offset', type=int); p.set_defaults(fn=cmd_knob)
     p = sub.add_parser('knob-set'); p.add_argument('--byte', action='append')
+    p.add_argument('--tab', type=int, choices=[1, 2, 3], default=1,
+                   help='layout tab: 1 K&M, 2 Keyboard, 3 Steam (17-byte block)')
     p.set_defaults(fn=cmd_knob_set)
     p = sub.add_parser('flash'); p.add_argument('file'); p.add_argument('--flash', action='store_true')
     p.add_argument('--force', action='store_true'); p.add_argument('--dry-run', action='store_true', dest='dry_run_flash')

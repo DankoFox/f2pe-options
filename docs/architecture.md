@@ -74,7 +74,7 @@ result by readback. The GUI never sends a SET from the UI thread.
 | area | functions |
 |---|---|
 | Framing | `build_frame(op, payload, rand)`, `build_handshake1()`, `parse_frame(pt)`, `frame_ok(pt)` |
-| Device discovery | `find_vendor_hidraw_info()` → `(path, vid, pid, product)`, `find_vendor_hidraw()`, `detect_steam_ds4()`, `resolve_mode(vid, pid, product)` |
+| Device discovery | `find_vendor_hidraw_info()` → `(path, vid, pid, product)`, `find_vendor_hidraw()`, `is_vendor_descriptor(rdesc)`, `VENDOR_DESC`, `STEAM_VENDOR_DESC`, `VENDOR_DESC_PREFIX`, `detect_steam_ds4()`, `resolve_mode(vid, pid, product)` |
 | Transport | `Device(path, prefix, verbose)`: `handshake()`, `get()`, `set()`, `set_noreply()`, `poll()`, `close()` |
 | Global state (`0x06`) | `state_get`, `state_set`, `parse_state`, `build_state`, `STATE_FIELDS`, `REVERSE_DELAY_MS`, `SENSITIVITY_NAMES`, `KB_DEBOUNCE_NAMES` |
 | Layout blocks (`0x0d`/`0x0e`) | `parse_block`, `build_block(tab, A, C, B)`, `TAB_NAMES`, `key_name`, `_KEY_NAMES` |
@@ -85,16 +85,18 @@ result by readback. The GUI never sends a SET from the UI thread.
 ## Mode detection
 
 ```
-find_vendor_hidraw_info()  scans /sys/class/hidraw/*, matches report_descriptor == VENDOR_DESC,
-                           reads idVendor/idProduct/product from the parent USB device
+find_vendor_hidraw_info()  scans /sys/class/hidraw/*, matches is_vendor_descriptor()
+                           (22-byte VENDOR_DESC_PREFIX — accepts the eAcloud and Steam
+                           descriptors), reads idVendor/idProduct/product from the
+                           parent USB device
         │
         ▼
 resolve_mode(vid, pid, product)
    1CCF:1014            → 0 eAcloud
-   054C:05C4            → 3 Steam (DualShock 4 spoof; the vendor collection is
-                            on interface 1 with a different report descriptor —
-                            find_vendor_hidraw_info()'s exact VENDOR_DESC match
-                            misses it today, so detect_steam_ds4() is the normal path)
+   054C:05C4            → 3 Steam (DualShock 4 spoof; the vendor collection is on
+                            interface 1 and IS matched by the prefix test — verified
+                            live 2027-01-01; detect_steam_ds4() is only the no-node
+                            fallback hint)
    0E8F:* + "mouse"    → 1 Keyboard & Mouse     ┐ same PID 0E8F:1223, told apart
    0E8F:* + "keyboard" → 2 Keyboard-only        ┘ by the USB product string
    otherwise           → MODE_BY_PID fallback, else None

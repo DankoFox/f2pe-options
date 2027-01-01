@@ -238,3 +238,44 @@ established. Paths: [protocol.md](protocol.md), [layout-blocks.md](layout-blocks
   indices 0/1. Other combos confirmed: mode 0x5a8 (4), effect combos
   0x4b0/0x4d8/0x510/0x590, reverse-delay 0x280/0x3f8 (1..32 ms), mouse axis
   0xf0/0x108 (X/Y). Tables in `docs/layout-blocks.md`, `docs/lighting.md`.
+
+## 2027-01-01 — Steam mode on Linux: discovery fix, tab-3 payload, editable Steam tab
+
+Implements `docs/handoff-steam-mode.md` (removed after implementation) and
+live-verifies the whole Steam path from Linux.
+
+- **Vendor-node discovery**: `find_vendor_hidraw_info()` now matches by
+  `is_vendor_descriptor()` — a 22-byte `VENDOR_DESC_PREFIX` shared by the
+  eAcloud (`VENDOR_DESC`) and Steam (`STEAM_VENDOR_DESC`) descriptors — so the
+  scan finds the vendor channel on interface 1 of `054C:05C4` (Steam mode)
+  as well. The no-node message now explains the replug/physical-combo escape.
+- **Tab-3 write**: `build_block(3, A, …)` emits the 17-byte `[03][A3]` payload
+  (C/B ignored); `parse_block` accepts the 17-byte `0x0e 03` reply.
+- **CLI**: `mode` gains `keyboard` and `steam` (all via `set_noreply`, device
+  reboots before the ack); `knob-set` gains `--tab {1,2,3}`, tab-3 support,
+  a byte-0 guard (the tab selector is not an editable field) and a
+  tab-byte-unchanged assertion.
+- **GUI**: the Steam tab is now fully editable — 7 PS4-action combos for
+  BT-A…START, per-knob analog/digital radio pairs with reverse, analog axis
+  or CCW/CW combos, raw-A3 hex view, Apply/Restore; mode gating unified with
+  tabs 1–2; Steam WIP popups/gray-out removed.
+- **udev**: `udev/99-f2pe.rules` grants the `wheel` group access to `054c:05c4`
+  hidraw nodes (Steam mode).
+- **Live verification (2027-01-01, Linux, user-approved)**: eAcloud baseline
+  (V24, `0x0b`→`00`) → `mode steam` → re-enumeration as `054C:05C4` →
+  vendor node found on interface 1 → `0x0b`→`03`, `0e 03` = default A3 →
+  `knob-set --tab 3 --byte 1=1` (Square→Fork) readback OK → `set 0x0f 03`
+  restore → default A3 → `mode eacloud` → `0x0b`→`00`.
+- **Kernel finding** (root-caused from 6.18.71 sources, live-verified):
+  `hid_playstation` claims `054C:05C4`, creates the hidraw nodes, then fails
+  its DS4 GET FEATURE `0x18` probe (~5 s timeout, `-110`) and unbinds — the
+  Steam vendor hidraw only exists during each doomed probe. Blacklisting the
+  module is not enough: `hid_have_special_driver[]` makes `hid_generic`
+  decline too. Workaround (temporary): blacklist file +
+  `/sys/module/hid/parameters/ignore_special_drivers=1` + `drivers_probe` of
+  both HID devices — documented in
+  [troubleshooting.md](troubleshooting.md#steam-mode-hid_playstation-kills-the-vendor-hidraw).
+- Docs updated: protocol.md §1 (prefix match), usage.md (mode choices,
+  `knob-set --tab`, Steam tab row), architecture.md (mode-detection flow,
+  API table), troubleshooting.md (Steam bullets + hid_playstation section),
+  open-questions.md (next steps 1–2 done, live-verification row).

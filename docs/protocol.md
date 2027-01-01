@@ -40,9 +40,12 @@ for h in /sys/class/hidraw/hidraw*; do
 done
 ```
 
-The control node is the one whose report descriptor is
-`06 00 ff 09 01 a1 01 19 01 29 40 15 00 26 ff 00 75 08 95 40 81 00 19 01 29 40 91 00 c0`
-(`VENDOR_DESC` in `f2pe/core.py`; `find_vendor_hidraw_info()` matches on it).
+The control node is the one whose report descriptor starts with
+`06 00 ff 09 01 a1 01 19 01 29 40 15 00 26 ff 00 75 08 95 40 81 00 …`
+(usage page 0xFF00, 64×8-bit). `find_vendor_hidraw_info()` matches this via
+`is_vendor_descriptor()` — a 22-byte prefix test (`VENDOR_DESC_PREFIX` in
+`f2pe/core.py`) that accepts both the eAcloud descriptor (`VENDOR_DESC`) and
+the Steam one (`STEAM_VENDOR_DESC` below).
 
 In **Keyboard & Mouse mode** and **Keyboard-only mode** the device re-enumerates
 as `0E8F:1223` — both modes share this PID and are told apart only by the USB
@@ -56,8 +59,12 @@ GET/SET verified live 2027-01-01). Its report descriptor is NOT byte-identical
 to the eAcloud one: it repeats `15 00 26 ff 00 75 08 95 40` before the output
 collection —
 `06 00 ff 09 01 a1 01 19 01 29 40 15 00 26 ff 00 75 08 95 40 81 00 19 01 29 40 15 00 26 ff 00 75 08 95 40 91 00 c0`
-— so match the vendor interface by usage page 0xFF00, not by exact descriptor
-bytes. The device reboots on every mode switch and after flashing.
+(`STEAM_VENDOR_DESC` in `f2pe/core.py`). `is_vendor_descriptor()` matches both
+descriptors by their common 22-byte prefix, so the same scan finds the vendor
+node in either mode. Note the kernel quirk: `hid_playstation` also claims
+`054C:05C4`, so a stock kernel exposes the Steam vendor hidraw only during a
+~5 s doomed probe — see [troubleshooting.md](troubleshooting.md#steam-mode-hid_playstation-kills-the-vendor-hidraw)
+for the workaround. The device reboots on every mode switch and after flashing.
 
 ## 2. Frame format (64 bytes, EP 0x02 / EP 0x81)
 

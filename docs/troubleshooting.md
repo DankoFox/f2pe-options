@@ -20,11 +20,13 @@ The `.deb` and AUR packages do this automatically.
 - The controller is in **Steam mode**: it enumerates as a Sony DualShock 4
   (`054C:05C4`); the vendor control channel is on interface 1 with a slightly
   different report descriptor (see [protocol.md](protocol.md#1-interfaces--endpoints)).
-  Older builds of this tool match the descriptor byte-exactly and miss it —
-  hold **Start + FX-L + FX-R + BT-A for ~3 s** to return to eAcloud (physical
-  mode combos, hold >3 s; the lights flash on success: BT-A = eAcloud,
-  BT-B = Keyboard & Mouse, BT-C = Keyboard, BT-D = Steam; Start+FX-L+FX-R alone
-  shows the current mode).
+  The tool matches both descriptors by their common prefix, so this should just
+  work — **but only after the kernel lets a driver bind** (see
+  [Steam mode: `hid_playstation` kills the vendor hidraw](#steam-mode-hid_playstation-kills-the-vendor-hidraw)).
+  To leave Steam mode without the tool, hold **Start + FX-L + FX-R + BT-A
+  for ~3 s** to return to eAcloud (physical mode combos, hold >3 s; the lights
+  flash on success: BT-A = eAcloud, BT-B = Keyboard & Mouse, BT-C = Keyboard,
+  BT-D = Steam; Start+FX-L+FX-R alone shows the current mode).
 - Never hard-code `/dev/hidrawN`: the numbers shift when other USB HID devices
   re-enumerate. The tool locates the vendor node by its report descriptor every
   time.
@@ -39,8 +41,64 @@ If the controller was unplugged mid-command, stop and restart the tool.
 
 Expected: the device reboots before the ack is written. The tool sends the mode
 switch (`0x0c`) without waiting for a reply and the GUI auto-reconnects once
-the device re-enumerates. Only eAcloud ↔ Keyboard & Mouse switches have been
-verified live.
+the device re-enumerates. eAcloud ↔ Keyboard & Mouse and eAcloud ↔ Steam
+switches have been verified live (2027-01-01).
+
+### Steam mode: `hid_playstation` kills the vendor hidraw
+
+Verified live 2027-01-01 on kernel 6.18.71, root-caused from kernel sources.
+
+**Symptom.** After `f2pe mode steam` the device re-enumerates as `054C:05C4`.
+A vendor hidraw appears, then disappears after ~5 s, and re-appears/disappears
+on replug — `f2pe info` intermittently fails with "vendor hidraw node not
+found".
+
+**Cause.** The kernel `hid_playstation` driver claims `054C:05C4` (DualShock 4
+id table). Its probe creates the hidraw nodes (`hid_hw_start` with
+`HID_CONNECT_HIDRAW`), then issues a DS4-specific GET FEATURE report `0x18`
+(pairing info) that the F2PE firmware does not implement. The control transfer
+times out (`usbhid` error `-110`) after ~5 s, the probe fails, the driver
+unbinds and the hidraw nodes are removed. So the vendor hidraw only exists
+during each ~5-second doomed probe. You can watch it in `journalctl -kf`.
+
+Blacklisting `hid_playstation` is **not enough on its own**: `hid-quirks.c`
+lists `054C:05C4` in `hid_have_special_driver[]`, which sets
+`HID_QUIRK_HAVE_SPECIAL_DRIVER`, so `hid_generic` declines the device and
+*nothing* binds — no hidraw node is created at all. (A driverless hid device
+also has an empty `report_descriptor` in sysfs, so the vendor-channel scan
+cannot match it either.)
+
+**Workaround** (temporary, until upstream/F2PE ships a better answer):
+
+```sh
+# 1. stop udev from re-loading hid_playstation for this VID:PID
+echo "blacklist hid_playstation" | sudo tee /etc/modprobe.d/f2pe-steam.conf
+sudo modprobe -r hid_playstation    # if already loaded
+
+# 2. let hid-generic take over devices that "have a special driver"
+echo 1 | sudo tee /sys/module/hid/parameters/ignore_special_drivers
+
+# 3. re-probe the two Steam-mode HID devices (names from /sys/bus/hid/devices)
+echo 0003:054C:05C4.0010 | sudo tee /sys/bus/hid/drivers_probe   # gamepad if.
+echo 0003:054C:05C4.0011 | sudo tee /sys/bus/hid/drivers_probe   # vendor if.
+```
+
+After step 3 both interfaces bind to `hid-generic` and the hidraw nodes are
+stable; the vendor node (interface 1) is found by the descriptor scan. HID
+input (the gamepad side) may not register — that is fine for configuring the
+device. Note `hid_playstation` stays unloaded for *all* real DualShock 4
+controllers too while the blacklist file exists.
+
+**Revert** once done (this repo's tools do not need Steam mode permanently):
+
+```sh
+echo 0 | sudo tee /sys/module/hid/parameters/ignore_special_drivers
+sudo rm /etc/modprobe.d/f2pe-steam.conf
+sudo modprobe hid_playstation
+```
+
+The udev rule (`udev/99-f2pe.rules`) also grants the `wheel` group access to
+`054c:05c4` hidraw nodes, so no root is needed once the node exists.
 
 ### Keyboard & Mouse and Keyboard-only look identical
 
@@ -108,10 +166,12 @@ Java 25 incompatibility. Use the Java headless scripts in
 - **Linux only** — the tool accesses `/dev/hidraw*` via sysfs.
 - **Steam mode** exposes the vendor channel on interface 1 (different report
   descriptor, see [protocol.md](protocol.md#1-interfaces--endpoints)); the
-  current Linux `find_vendor_hidraw_info()` matches the descriptor byte-exactly
-  and therefore does not see it yet. The Steam layout path (`0x0d` tab 3,
-  17-byte payload `[03][A3]`), its field map and combo item lists are verified
-  live (2027-01-01); the GUI Steam tab is still read-only pending the Linux fix.
+  descriptor-prefix scan finds it and the full layout path (`0x0d` tab 3,
+  17-byte payload `[03][A3]`, field map and combo item lists) is verified live
+  (2027-01-01), including the CLI `knob-set --tab 3` RMW and `mode steam`
+  round-trips. The catch is kernel-side: `hid_playstation` claims `054C:05C4`
+  and unbinds after a failed probe — see
+  [Steam mode: `hid_playstation` kills the vendor hidraw](#steam-mode-hid_playstation-kills-the-vendor-hidraw).
 - **Read-only / undecoded blocks:** `0x18` is displayed raw (semantics not fully
   decoded); the Breath Down Time is the `0x14`/`0x15` edit pair
   ([protocol.md §4](protocol.md#4-command-opcodes-host--device-on-ep-0x02)).

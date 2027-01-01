@@ -18,12 +18,12 @@ import time
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (QBrush, QColor, QFont, QIcon, QLinearGradient, QPainter,
-                           QPen, QStandardItem, QStandardItemModel)
+                           QPen)
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
     QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-    QPlainTextEdit, QProgressBar, QProxyStyle, QPushButton, QScrollArea, QSpinBox,
-    QStyle, QTabWidget, QVBoxLayout, QWidget,
+    QPlainTextEdit, QProgressBar, QProxyStyle, QPushButton, QRadioButton, QScrollArea,
+    QSpinBox, QStyle, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from . import core as f2pe  # noqa: E402
@@ -47,9 +47,8 @@ MODE_TAB_NOTICES = {
        'Start+FX-L+FX-R+BT-B for 3 s).',
     2: 'This tab configures the <b>Keyboard-only</b> layout. Switch the controller to Keyboard '
        'mode to edit it (Globe setup → Click to SWITCH, or hold Start+FX-L+FX-R+BT-C for 3 s).',
-    3: 'Steam layout is <b>not editable yet (work in progress)</b>. Steam mode also re-enumerates '
-       'the controller as a DualShock 4 with no config channel, so it must be switched back with '
-       'the physical combo Start+FX-L+FX-R+BT-A (hold 3 s).',
+    3: 'This tab configures the <b>Steam</b> layout. Switch the controller to Steam mode to '
+       'edit it (Mode selector above, or hold Start+FX-L+FX-R+BT-D for 3 s).',
 }
 AXIS_NAMES = ['Mouse X-axis', 'Mouse Y-axis']
 # display names follow the original exe (BT-A.., FX-L/FX-R, START); the last
@@ -59,6 +58,33 @@ BUTTONS_TAB1 = ['BT-A', 'BT-B', 'BT-C', 'BT-D', 'FX-L', 'FX-R', 'START']
 BUTTONS_TAB2 = ['BT-A', 'BT-B', 'BT-C', 'BT-D', 'FX-L', 'FX-R', 'START',
                 'VOL-L CW (VOLR)', 'VOL-L CCW (VOLL)',
                 'VOL-R CW (VORR)', 'VOL-R CCW (VORL)']
+
+# Steam tab (0x0d/0x0e tab 3): PS4 action lists from the original app's
+# retranslateUi (docs/layout-blocks.md#tab-3--steam). "Fork" is the original
+# app's own item text (presumably a typo for Cross).
+STEAM_BUTTONS = ['BT-A', 'BT-B', 'BT-C', 'BT-D', 'FX-L', 'FX-R', 'START (Options)']
+STEAM_COMBO_ITEMS = [
+    'Square', 'Fork', 'Circle', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3',
+    'Share', 'Options', 'Touch Pad', 'PS button', 'POV UP', 'POV Down',
+    'POV Left', 'POV Right', 'LeftStick Left', 'LeftStick Right',
+    'LeftStick Up', 'LeftStick Down', 'RightStick Left', 'RightStick Right',
+    'RightStick Up', 'RightStick Down', 'L2 5th Axis Left', 'L2 5th Axis Right',
+    'R2 6th Axis Left', 'R2 6th Axis Right',
+]
+STEAM_ANALOG_ITEMS = [
+    'LeftStick X-axis', 'LeftStick Y-axis', 'RightStick Z-axis',
+    'RightStick Z rotate-axis', 'L2 X rotate-axis', 'R2 Y rotate-axis',
+]
+# Captured default A3 (docs/layout-blocks.md): buttons 0..5,11 = Square..R1,
+# Options; both knobs analog, reverse off, analog indices 0 (Left) / 1 (Right).
+STEAM_A3_DEFAULT = bytes.fromhex('0001020304050b00001e1e00001f1f00')
+STEAM_TAB_HELP = (
+    'In Steam mode the controller enumerates as a DualShock 4. Every button sends a PS4 '
+    'action (Square / Fork (Cross) / Circle / Triangle / L1..R3 / Share / Options / Touch '
+    'Pad / PS button / POV / stick directions). Each knob is either an analog stick axis '
+    'or a pair of digital actions (rotate CCW / CW). Edit, then click "Apply changes" to '
+    'write the layout to the controller (SET 0x0d tab 3, verified by readback).'
+)
 
 KEY_TAB_HELP = (
     'What this tab does: every controller button can send up to four keyboard keys at the '
@@ -271,9 +297,10 @@ class DeviceWorker(QThread):
             ds4 = f2pe.detect_steam_ds4()
             if ds4:
                 raise RuntimeError('controller is in Steam mode (DualShock 4 '
-                                   '%04X:%04X) which has no config channel — '
-                                   'hold Start+FX-L+FX-R+BT-A for 3 s to return '
-                                   'to eAcloud' % ds4)
+                                   '%04X:%04X) but its vendor control channel '
+                                   'was not found — replug it, or hold '
+                                   'Start+FX-L+FX-R+BT-A for 3 s to return to '
+                                   'eAcloud' % ds4)
             raise RuntimeError('F2PE vendor control hidraw node not found '
                                '(is the controller plugged in?)')
         try:
@@ -584,14 +611,7 @@ class MainWindow(QMainWindow):
         mode_bar = QHBoxLayout()
         mode_bar.addWidget(QLabel('<b>Mode:</b>'))
         self.cb_mode = QComboBox()
-        m = QStandardItemModel(self.cb_mode)
-        for i, name in enumerate(MODE_NAMES):
-            it = QStandardItem(name)
-            if i == 3:  # Steam — WIP, not choosable
-                it.setEnabled(False)
-                it.setToolTip('Steam layout is not available yet (work in progress).')
-            m.appendRow(it)
-        self.cb_mode.setModel(m)
+        self.cb_mode.addItems(MODE_NAMES)
         self.cb_mode.setToolTip('Controller layout mode. Switching reboots the '
                                 'controller and it re-enumerates under a new USB identity.')
         self.btn_mode = QPushButton('Switch mode')
@@ -863,31 +883,124 @@ class MainWindow(QMainWindow):
             self._btn_apply[tab].setText('Apply changes')
 
     def _build_tab_steam(self):
+        """Steam layout editor (0x0e/0x0d tab 3, 17-byte block [03][A3])."""
         w = QWidget()
-        lay = QVBoxLayout(w)
-        self.steam_notice = QLabel(MODE_TAB_NOTICES[3])
-        self.steam_notice.setWordWrap(True)
-        self.steam_notice.setStyleSheet('color: #f0d28a; background: #3a3220; padding: 10px; '
-                                        'border: 1px solid #6b5a30; border-radius: 4px;')
-        lay.addWidget(self.steam_notice)
-        self.steam_body = QWidget()
-        bl = QVBoxLayout(self.steam_body)
-        g = QGroupBox('Steam layout (0x0e 03) — read-only reference')
-        gl = QVBoxLayout(g)
+        outer = QVBoxLayout(w)
+        notice = QLabel()
+        notice.setWordWrap(True)
+        notice.setStyleSheet('color: #f0d28a; background: #3a3220; padding: 10px; '
+                             'border: 1px solid #6b5a30; border-radius: 4px;')
+        outer.addWidget(notice)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        inner = QWidget()
+        lay = QVBoxLayout(inner)
+
+        help_lbl = QLabel(STEAM_TAB_HELP)
+        help_lbl.setWordWrap(True)
+        help_lbl.setStyleSheet('color: #ccc; background: #2b2b2b; padding: 6px;')
+        lay.addWidget(help_lbl)
+
+        g = QGroupBox('Steam layout (0x0e/0x0d tab 3) — PS4 button mapping')
+        grid = QGridLayout(g)
+        grid.addWidget(QLabel('<b>Controller button</b>'), 0, 0)
+        grid.addWidget(QLabel('<b>PS4 action</b>'), 0, 1)
+        btn_combos = []
+        for i, nm in enumerate(STEAM_BUTTONS):
+            grid.addWidget(QLabel('<b>%s</b>' % nm.split(' (')[0]), i + 1, 0)
+            cb = QComboBox()
+            cb.addItems(STEAM_COMBO_ITEMS)
+            cb.setToolTip('%s — PS4 action (A3[%d])' % (nm, i))
+            cb.currentIndexChanged.connect(self._on_steam_edit)
+            grid.addWidget(cb, i + 1, 1)
+            btn_combos.append(cb)
+        lay.addWidget(g)
+
+        knobs = {}
+        knob_groups = []
+        for side, base, label in (('left', 7, 'Left knob (VOL-L)'),
+                                  ('right', 11, 'Right knob (VOL-R)')):
+            kg = QGroupBox(label)
+            kh = QGridLayout(kg)
+            rb_analog = QRadioButton('Analog (stick axis)')
+            rb_digital = QRadioButton('Digital (rotation actions)')
+            rev = QCheckBox('Reverse')
+            cb_analog = QComboBox()
+            cb_analog.addItems(STEAM_ANALOG_ITEMS)
+            cb_ccw = QComboBox()
+            cb_ccw.addItems(STEAM_COMBO_ITEMS)
+            cb_cw = QComboBox()
+            cb_cw.addItems(STEAM_COMBO_ITEMS)
+            rb_analog.setToolTip('A3[%d]: 0 = analog output' % base)
+            rb_digital.setToolTip('A3[%d]: 1 = digital output (CCW/CW actions)' % base)
+            rev.setToolTip('A3[%d]: flip the knob direction' % (base + 1))
+            cb_analog.setToolTip('A3[%d]/A3[%d] = list index + 0x1e (analog mode)'
+                                % (base + 2, base + 3))
+            cb_ccw.setToolTip('A3[%d]: action sent on rotate CCW (digital mode)' % (base + 2))
+            cb_cw.setToolTip('A3[%d]: action sent on rotate CW (digital mode)' % (base + 3))
+            kh.addWidget(rb_analog, 0, 0)
+            kh.addWidget(cb_analog, 0, 1)
+            kh.addWidget(rev, 0, 2)
+            kh.addWidget(rb_digital, 1, 0)
+            lb_ccw = QLabel('rotate CCW:')
+            lb_cw = QLabel('rotate CW:')
+            kh.addWidget(lb_ccw, 1, 1)
+            kh.addWidget(cb_ccw, 1, 2)
+            kh.addWidget(lb_cw, 2, 1)
+            kh.addWidget(cb_cw, 2, 2)
+
+            def _sync(_checked=None, analog=rb_analog, a=cb_analog, d1=cb_ccw, d2=cb_cw,
+                      l1=lb_ccw, l2=lb_cw):
+                on = analog.isChecked()
+                a.setEnabled(on)
+                d1.setEnabled(not on)
+                d2.setEnabled(not on)
+                l1.setEnabled(not on)
+                l2.setEnabled(not on)
+
+            rb_analog.toggled.connect(_sync)
+            rb_analog.toggled.connect(self._on_steam_edit)
+            rb_digital.toggled.connect(self._on_steam_edit)
+            rev.toggled.connect(self._on_steam_edit)
+            for cb_ in (cb_analog, cb_ccw, cb_cw):
+                cb_.currentIndexChanged.connect(self._on_steam_edit)
+            knobs[side] = {'analog': rb_analog, 'digital': rb_digital, 'rev': rev,
+                           'analog_combo': cb_analog, 'ccw': cb_ccw, 'cw': cb_cw}
+            knob_groups.append(kg)
+        krow = QHBoxLayout()
+        for kg in knob_groups:
+            krow.addWidget(kg)
+        krow.addStretch(1)
+        lay.addLayout(krow)
+
         self.lbl_steam = QLabel('-')
         self.lbl_steam.setFont(QFont('monospace'))
         self.lbl_steam.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        gl.addWidget(self.lbl_steam)
-        note = QLabel('Editing the Steam tab is not enabled: the 0x0d SET layout for tab 3 '
-                      'was never captured, and the combo item names for the PS4 buttons are '
-                      'not extracted from the app yet (docs/layout-blocks.md, '
-                      'docs/open-questions.md).')
-        note.setWordWrap(True); note.setStyleSheet('color: #888;')
-        gl.addWidget(note)
-        bl.addWidget(g)
-        bl.addStretch(1)
-        lay.addWidget(self.steam_body)
+        self.lbl_steam.setStyleSheet('color: #888;')
+        lay.addWidget(QLabel('Raw block (GET 0x0e 03, 17 bytes):'))
+        lay.addWidget(self.lbl_steam)
+
+        btn_row = QHBoxLayout()
+        b_apply = QPushButton('Apply changes')
+        b_apply.setToolTip('Send the Steam layout block to the controller '
+                           '(SET 0x0d tab 3, verified by readback)')
+        b_apply.clicked.connect(lambda: self._apply_block(3))
+        b_def = QPushButton('Restore defaults for this tab')
+        b_def.setToolTip('Restore the default Steam/PS4 mapping for this tab (opcode 0x0f 3)')
+        b_def.clicked.connect(lambda: self._restore_clicked(3))
+        btn_row.addWidget(b_apply)
+        btn_row.addWidget(b_def)
+        btn_row.addStretch(1)
+        lay.addLayout(btn_row)
         lay.addStretch(1)
+        scroll.setWidget(inner)
+        outer.addWidget(scroll)
+
+        self._btn_apply = getattr(self, '_btn_apply', {})
+        self._btn_apply[3] = b_apply
+        self.layout_widgets = getattr(self, 'layout_widgets', {})
+        self.layout_widgets[3] = {'mode': 3, 'notice': notice, 'scroll': scroll,
+                                  'btn_combos': btn_combos, 'knobs': knobs}
         self.tabs.addTab(w, 'Steam')
 
     def _build_tab_light(self):
@@ -1112,16 +1225,13 @@ class MainWindow(QMainWindow):
     def _update_mode_gating(self, mode):
         """Enable only the gameplay tab matching the controller's current mode.
         Lighting, Globe setup and Firmware stay enabled; disabled gameplay tabs
-        show a notice explaining why. Steam is always gated off (WIP)."""
+        show a notice explaining why."""
         for info in self.layout_widgets.values():
             on = (mode == info['mode'])
             info['scroll'].setVisible(on)
             info['notice'].setVisible(not on)
             if not on:
                 info['notice'].setText(MODE_TAB_NOTICES[info['mode']])
-        # Steam: WIP and unreachable over USB (DS4 spoof) — always gated off.
-        self.steam_body.setVisible(False)
-        self.steam_notice.setVisible(True)
 
     def _poll_detect(self):
         """Periodically watch the USB bus: auto-connect on plug-in, disable the
@@ -1273,31 +1383,75 @@ class MainWindow(QMainWindow):
             self._populate_steam(raw3)
 
     def _populate_steam(self, raw):
+        """Fill the Steam tab controls from a GET 0x0e 03 reply (17 bytes)."""
+        if 3 not in self.layout_widgets:
+            return
         try:
             t, A, C, B = f2pe.parse_block(raw)
         except Exception:
             self.lbl_steam.setText('unparseable: ' + raw.hex())
             return
-        lines = ['raw: ' + raw.hex(), '']
-        names = ['PS4 A', 'PS4 B', 'PS4 C', 'PS4 D', 'PS4 FX_L', 'PS4 FX_R', 'PS4 Start']
-        for i, nm in enumerate(names):
-            lines.append('%-11s action index %3d (0x%02x)' % (nm + ':', A[i], A[i]))
-        lines.append('')
-        for side, base in (('Left', 7), ('Right', 11)):
-            mode = A[base]
-            rev = A[base + 1]
-            o1, o2 = A[base + 2], A[base + 3]
-            lines.append('%s knob: mode=%s reverse=%d out1=0x%02x out2=0x%02x' %
-                         (side, 'digital' if mode else 'analog', rev, o1, o2))
-            if not mode:
-                lines.append('           analog indices: %d, %d (raw = idx + 0x1e)' % (o1 - 0x1e, o2 - 0x1e))
+        wd = self.layout_widgets[3]
+        self.loading = True
+        try:
+            for i, cb in enumerate(wd['btn_combos']):
+                self._set_combo_index(cb, A[i], 'A3[%d]' % i)
+            for side, base in (('left', 7), ('right', 11)):
+                kw = wd['knobs'][side]
+                digital = bool(A[base] & 1)
+                kw['digital'].setChecked(digital)
+                kw['analog'].setChecked(not digital)
+                kw['rev'].setChecked(bool(A[base + 1] & 1))
+                if digital:
+                    self._set_combo_index(kw['ccw'], A[base + 2], 'A3[%d]' % (base + 2))
+                    self._set_combo_index(kw['cw'], A[base + 3], 'A3[%d]' % (base + 3))
+                else:
+                    ai = A[base + 2] - 0x1e
+                    self._set_combo_index(kw['analog_combo'], ai, 'A3[%d]-0x1e' % (base + 2))
+            self.lbl_steam.setText(raw.hex())
+            self._clear_dirty(3)
+        finally:
+            self.loading = False
+
+    def _set_combo_index(self, cb, idx, what):
+        """Set a combo index, clamping + logging out-of-range device values."""
+        if idx < 0 or idx >= cb.count():
+            self.log_line('steam: %s value %d (0x%02x) out of range 0..%d — clamped'
+                          % (what, idx, idx & 0xff, cb.count() - 1))
+            idx = max(0, min(cb.count() - 1, idx))
+        cb.setCurrentIndex(idx)
+
+    def _on_steam_edit(self, *_):
+        if not self.loading and 3 in self._btn_apply:
+            self._btn_apply[3].setText('Apply changes ●')
+
+    def _apply_steam_block(self):
+        if 3 not in self.blocks:
+            return
+        t, A_old, C_old, B_old = self.blocks[3]
+        wd = self.layout_widgets[3]
+        A = bytearray(A_old)
+        for i, cb in enumerate(wd['btn_combos']):
+            A[i] = cb.currentIndex()
+        for side, base in (('left', 7), ('right', 11)):
+            kw = wd['knobs'][side]
+            digital = kw['digital'].isChecked()
+            A[base] = 1 if digital else 0
+            A[base + 1] = 1 if kw['rev'].isChecked() else 0
+            if digital:
+                A[base + 2] = kw['ccw'].currentIndex()
+                A[base + 3] = kw['cw'].currentIndex()
             else:
-                lines.append('           digital CCW/CW combo indexes: %d, %d' % (o1, o2))
-        lines.append('A3[15] (unused): 0x%02x' % A[15])
-        self.lbl_steam.setText('\n'.join(lines))
+                ai = (kw['analog_combo'].currentIndex() + 0x1e) & 0xff
+                A[base + 2] = ai
+                A[base + 3] = ai
+        self._submit('set_block', 3, bytes(A), b'', None, cb=self._on_block_set)
 
     def _apply_block(self, tab):
         if self.state is None or tab not in self.blocks:
+            return
+        if tab == 3:
+            self._apply_steam_block()
             return
         t, A_old, C_old, B_old = self.blocks[tab]
         wd = self.layout_widgets[tab]
@@ -1413,10 +1567,6 @@ class MainWindow(QMainWindow):
     # ---------- mode switch / restore
     def _on_mode_clicked(self):
         val = self.cb_mode.currentIndex()
-        if val == 3:
-            QMessageBox.information(self, 'Steam mode (WIP)',
-                                    'Steam layout is not available yet (work in progress).')
-            return
         if QMessageBox.question(self, 'Switch layout mode',
                                 'Send mode switch "%s" (0x0c %02x)?\n\n'
                                 'The controller reboots and re-enumerates under a new '
@@ -1446,7 +1596,7 @@ class MainWindow(QMainWindow):
 
     def _restore_clicked(self, val):
         name = {0xff: 'lighting defaults', 1: 'Keyboard & Mouse defaults',
-                2: 'Keyboard-only defaults'}.get(val, str(val))
+                2: 'Keyboard-only defaults', 3: 'Steam defaults'}.get(val, str(val))
         if QMessageBox.question(self, 'Restore defaults',
                                 'Send restore-defaults (0x0f %02x) for %s?\n'
                                 'This overwrites the current settings for that tab.' % (val, name),

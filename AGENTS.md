@@ -130,5 +130,5 @@ work/               Ghidra project, decrypted corpora, dumps, flash_img.bin (ign
 
 ## Current focus
 
-Open work is listed in `docs/open-questions.md`: extract the Steam combo item
-lists, finish the firmware RE (input path, QEI, lighting engine, NVM map).
+Open work is listed in `docs/open-questions.md`: finish the firmware RE
+(input path, QEI, lighting engine, NVM map), optional GUI polish.

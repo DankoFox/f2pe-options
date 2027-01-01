@@ -2,6 +2,9 @@
 # Vendor control channel: 1CCF:1014 (eAcloud mode / bootloader).
 # Keyboard & Mouse and Keyboard-only both re-enumerate as 0E8F:1223
 # (told apart by the USB product string; 1224 kept for older notes).
+# Steam mode re-enumerates as the DualShock 4 054C:05C4; the vendor
+# control channel is interface 1 (usage page 0xFF00, product "Sky Star").
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1ccf", ATTRS{idProduct}=="1014", MODE="0660", GROUP="wheel"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="05c4", MODE="0660", GROUP="wheel"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0e8f", ATTRS{idProduct}=="1224", MODE="0660", GROUP="wheel"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0e8f", ATTRS{idProduct}=="1223", MODE="0660", GROUP="wheel"
