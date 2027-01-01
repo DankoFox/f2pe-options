@@ -110,6 +110,15 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   `FUN_00001860`. Keyboard/K&M descriptors lack EP 0x03 and Steam skips it,
   matching the live no-effect result. See
   [firmware.md](firmware.md#hid-support-byte-cfg0x09--purpose-resolved).
+- **USB descriptor table reference + physical mode combos** (2027-01-02):
+  documented device/config/interface/HID report descriptor offsets for all
+  four modes (eAcloud, K&M, Keyboard-only, Steam) incl. which report
+  descriptors belong to each interface. Decoded `FUN_00005468` combos:
+  Start+FX-L+FX-R+BT-A/B/C/D switch to eAcloud/K&M/Keyboard/Steam (3000-tick
+  hold; disabled in eAcloud when anti-touch is on), and
+  Start+FX-L+FX-R alone shows the current mode. See
+  [firmware.md](firmware.md#mode-combo-detector-fun_00005468) and
+  [firmware.md](firmware.md#usb-descriptor-tables-in-the-image).
 - **Poll button mapping + HID LED report descriptor live/static confirmed**
   (2027-01-02): live read-only `0x10` poll showed bytes 0..6 = BT-A/B/C/D/
   FX-L/FX-R/Start and bytes 7..8 / 9..10 = left/right QEI raw samples (high
@@ -136,10 +145,10 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
    path were found; the known loader requires 0x4B000-byte `.skystar` with
    JSON, so `.cyacd2` appears to be an unused filter entry. Confirm only if a
    sample `.cyacd2` file becomes available.
-3. **Mode-combo detector physical mapping**: `FUN_00005468` is decoded
-   structurally (GPIO `0x40004880`, 3000-tick hold, target mode write), but the
-   exact physical chord/GPIO-bit mapping was not decoded; USB identity
-   descriptors are only partially documented (endpoint sets known).
+3. **USB string-index mapping**: the descriptor blobs/configs are documented,
+   but the exact string descriptor index → text table (and whether the
+   keyboard-mode product string is synthesized from the ASCII literals at
+   runtime) was not traced.
 4. **Bootloader string origin**: app image holds `SS900_FPS_BOOT` at 0x362c
    (pointer 0x20001998); full live suffix `_V001_RC_20230424` is supplied at
    runtime, static origin unresolved.

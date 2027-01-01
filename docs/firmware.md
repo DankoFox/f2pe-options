@@ -337,14 +337,55 @@ current raw left/right knob counters.
 
 ### Mode-combo detector (`FUN_00005468`)
 
-Polls button inputs at GPIO register bytes `0x40004880` (7 signals at offsets
-0,1,4,0x10..0x13) every main-loop iteration. When a chord matches one of
-several patterns it must hold for 3000 ticks; then writes target mode to
-state+0 (`FUN_0000a26c(1)` + reboot via `0x732c`), sets state+3=1, +0x18=1000
-and state+0x280=0x32 for a pending mode switch; releasing resets the counter
-and clears state+3. When mode==0 (eAcloud) cfg+0x1cf anti-touch gating is
-checked (`state[0x1cf] != 1` bypass). Exact physical button-to-GPIO mapping
-not decoded; physical mode switching is already live-verified via 0x0c.
+The physical mode combos are decoded from `FUN_00005468` (2027-01-02). It
+reads the same active-low GPIO pin-data words at `0x40004880` as the button
+scanner (`raw == 0` = pressed; word offsets: `0x00` BT-A, `0x04` FX-R,
+`0x10` FX-L, `0x40` Start, `0x44` BT-D, `0x48` BT-C, `0x4c` BT-B). If
+anti-touch `cfg+0x1cf == 1` and current mode `cfg+0 == 0` (eAcloud), the
+function returns immediately (physical combos disabled in eAcloud).
+
+Each chord must hold for **3000 ticks** (counter `0x20000e14`; chord state
+byte `0x20000e18`). On success, unless the current cfg mode already equals
+the target:
+
+| held chord | target mode | `state[0]` value (mode+1) |
+|---|---|---|
+| Start + FX-L + FX-R + BT-A | eAcloud (0) | 1 |
+| Start + FX-L + FX-R + BT-B | Keyboard & Mouse (1) | 2 |
+| Start + FX-L + FX-R + BT-C | Keyboard-only (2) | 3 |
+| Start + FX-L + FX-R + BT-D | Steam (3) | 4 |
+| Start + FX-L + FX-R alone | show current mode (no switch) | unchanged |
+
+For a mode switch it writes `state[0] = target+1`, `state[3] = 1`,
+`state[0x18] = 1000` (pending-switch countdown/timeout) and returns; a
+mode-switch consumer elsewhere performs the actual cfg write/reboot (the
+exact consumer was not traced here). The no-BT chord writes `state[3]=1`, `state[0x18]=1000`,
+`state[0x1c]=1` (show-current-mode flash). When `state[3]==3`, the function
+also syncs raw button states into `0x20000c02[0..6]` and sets `state+0x9d9=1`;
+when `state[3]==2` it sets `state+0x280=0x32` and clears `state[3]`. Releasing
+or mismatching the chord resets `0x20000e18=0` and `0x20000e14=0`. This matches
+the physically documented behavior (Start+FX-L+FX-R+BT-A leaves Steam to
+eAcloud; BT-B/C/D select K&M/Keyboard/Steam; Start+FX-L+FX-R alone shows the
+current mode).
+
+### USB descriptor tables in the image
+
+| mode | device descriptor | config descriptor | interfaces / endpoints / report descriptors |
+|---|---|---|---|
+| eAcloud (0) | @`0xca7c` `1CCF:1014`, bcdDevice `0x0200`, iProduct=1 | @`0xd91d`, 91 B, 3 interfaces | iface0 HID, 0x84 IN (int 1), report 111 B @`0xd88c`; iface1 HID, **0x03 OUT** (int 1), report 34 B @`0xd8fb` (HID Support LED output); iface2 vendor, 0x81 IN + 0x02 OUT (int 0), report 29 B @`0xcab4` |
+| Keyboard & Mouse (1) | no standalone 0E8F:1223 blob; ASCII product `F2PE keyboard&mouse mode` @`0x25ec` | @`0xdb39`, 91 B, 3 interfaces | iface0 HID, 0x84 IN, report 60 B @`0xd9fc`; iface1 HID, 0x85 IN, report 65 B @`0xda38`; iface2 vendor 0x81 IN/0x02 OUT, report 29 B @`0xcab4` |
+| Keyboard-only (2) | no standalone 0E8F:1223 blob; ASCII product `F2PE keyboard mode` @`0x9fb0` | @`0xe005`, 66 B, 2 interfaces | iface0 HID, 0x84 IN, report 65 B @`0xdf44`; iface1 vendor 0x81 IN/0x02 OUT, report 29 B @`0xcab4` |
+| Steam (3) | @`0xde08` `054C:05C4`, bcdDevice `0x0200`, iProduct=2 | @`0xddbf`, 73 B, 2 interfaces | iface0 HID, 0x84 IN + **0x03 OUT**, report 483 B @`0xdbdc` (DS4 gamepad); iface1 vendor 0x81 IN/0x02 OUT, report 29 B @`0xcab4` |
+
+All four configs use HID class `03` per interface with report type `0x22`;
+the vendor report is `06 00 FF 09 01 A1 01 ...` (usage page FF00, input/output
+64 B). eAcloud also has ASCII product `F2PE eacloud mode` @`0x255c`; UTF-16
+strings present around the descriptor blocks include `Sky Star` @`0xcad8`,
+`LED_01R` @`0xcd48`, `SkyStarF2 HID1` @`0xd5c8`, `F2 eAcloud` @`0xd97c`/
+`0xd9bc` (and `0xde20`/`0xde60`), `F2 HIcloud` @`0xda79`..`0xdaf9`/`0xdf85`/
+`0xdfc5`; exact string-index mapping was not traced. A second 34-byte report
+descriptor at `0xca90` (31-byte output report) is not referenced by any of the
+four config descriptors (legacy/unused).
 
 Helpers: `FUN_00000298` strlen, `FUN_00000250` memcpy, `FUN_000002a6` memcmp,
 `FUN_00001770` byte-sum checksum, `FUN_00001814(ptr,len)` per-16B-block

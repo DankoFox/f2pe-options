@@ -489,3 +489,15 @@ live-verifies the whole Steam path from Linux.
   local StringMin/StringMax entries (`79 08 89 08`) ignored by parsers. The
   22-byte output matches the 22-byte LED payload used by `FUN_00002adc`.
   Docs updated: firmware.md, protocol.md, open-questions.md.
+- **USB descriptor reference + physical mode-combo decode** (same day):
+  documented all four USB config descriptor sets and their report descriptors:
+  eAcloud @0xd91d (iface0 @0xd88c 111 B gamepad 0x84 IN; iface1 @0xd8fb 34 B
+  HID Support 0x03 OUT; iface2 @0xcab4 29 B vendor 0x81 IN/0x02 OUT), K&M
+  @0xdb39 (iface0 @0xd9fc 60 B, iface1 @0xda38 65 B, vendor), Keyboard-only
+  @0xe005 (iface0 @0xdf44 65 B, vendor), Steam @0xddbf (iface0 @0xdbdc 483 B
+  DS4 with 0x84 IN/0x03 OUT, vendor); device descriptors @0xca7c (1CCF:1014)
+  and @0xde08 (054C:05C4). Decoded `FUN_00005468` physical chords (active-low
+  GPIO words at 0x40004880): Start+FX-L+FX-R+BT-A/B/C/D = eAcloud/K&M/
+  Keyboard/Steam after 3000 ticks; Start+FX-L+FX-R alone = show current mode;
+  function returns early in eAcloud when anti-touch is enabled. Docs updated:
+  firmware.md, open-questions.md.
