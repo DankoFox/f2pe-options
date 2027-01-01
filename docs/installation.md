@@ -65,6 +65,9 @@ sudo cp 99-f2pe.rules /etc/udev/rules.d/
 sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw
 ```
 
+The rule also grants `wheel` access to the 1CCF:1014 usbfs device node, needed
+by the `f2pe leds` HID Support LED-control endpoint (interface 1 EP `0x03`).
+
 The same two commands apply to a source checkout with
 `udev/99-f2pe.rules`. Replug the controller afterwards if needed. See
 [troubleshooting.md](troubleshooting.md#hidraw-permission-denied) if access is

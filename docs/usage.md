@@ -49,6 +49,9 @@ f2pe knob-set --tab 3 --byte 1=1    # layout block RMW; --tab 1|2|3 (3 = Steam),
 f2pe mode eacloud|km|keyboard|steam  # switch mode (the device reboots)
 f2pe edit 250                       # Bulbs Effect time in ms (op 0x14, readback-verified)
 f2pe restore                        # restore defaults
+f2pe leds raw --buttons 255,0,255,0,255,0,255 --side-a 255,0,0 --side-b 0,255,0 --center1 0,0,255 --center2 255,255,0 --fallback 255,255,255 --seconds 2
+f2pe leds play breathe --seconds 8  # also: wave, rainbow, alt, reactive
+f2pe leds raw --buttons 255,0,0,0,0,0,0 --dry-run   # preview the 22-byte report offline
 f2pe get 18 [hex]                   # raw GET
 f2pe set <op> <hex>                 # raw SET — see the warning below
 f2pe flash FILE.skystar --dry-run   # preview the frames, touch nothing
@@ -66,6 +69,7 @@ f2pe selftest                       # offline flash-frame self-test (needs the a
 | `knob` / `knob-set` | layout-tab block; `knob-set [--tab 1\|2\|3] --byte idx=value` (0-based into the payload: 0=tab, 1..16=A; byte 0 is rejected) does GET→modify→SET, echoes the token from the latest GET, and verifies by readback; `--tab 3` edits the 17-byte Steam block |
 | `mode` | `eacloud`, `km`, `keyboard` or `steam`; fire-and-forget because the device reboots. In Steam mode the vendor channel is on interface 1 of `054C:05C4` — see [troubleshooting.md](troubleshooting.md#steam-mode-hid_playstation-kills-the-vendor-hidraw) if no node is found |
 | `edit VALUE` | op `0x14` numeric edit field (id `0x0008`) — the Bulbs Effect (breath) time in ms; verified by `0x15` readback (device default 500) |
+| `leds raw` / `leds play` | HID Support direct LED control (eAcloud only, interface-1 EP `0x03` via usbfs/libusb): `raw` sends a custom 22-byte report (`--buttons` 7 values + RGB flags + `--seconds`/`--rate`); `play` runs `breathe`, `wave`, `rainbow`, `alt` or `reactive` (uses plaintext `0x10` poll). Automatically enables HID Support and restores its previous value afterward; reports stop → firmware reverts to normal lighting after ~3 s. `--dry-run` prints the report without touching the device. Requires `udev/99-f2pe.rules` (includes the usbfs rule) or write access to `/dev/bus/usb/<bus>/<dev>` |
 | `restore` | op `0x0f` restore defaults |
 | `get` / `set` | raw opcode access; **`set` forwards any opcode with no safety guard — never send `0x0a`, `0x13` or `0x19`** ([firmware.md](firmware.md#4-hidden-opcodes--never-send)) |
 | `flash` | gates: image length ≤ `0x19000`, explicit `--flash`, `--force` for a same-version reflash |

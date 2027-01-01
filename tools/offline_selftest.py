@@ -108,6 +108,45 @@ def main():
         bad += 1
         print('MISMATCH parse_edit accepted foreign id')
 
+    # HID Support LED report helper (interface-1 EP 0x03, eAcloud)
+    import f2pe.leds as leds
+    rep = leds.build_led_report(
+        buttons=(255, 0, 255, 0, 255, 0, 255),
+        side_a=(255, 0, 0), side_b=(0, 255, 0),
+        center1=(0, 0, 255), center2=(255, 255, 0),
+        fallback=(255, 255, 255))
+    expect = bytes.fromhex('ff00ff00ff00ffff000000ff000000ffffff00ffffff')
+    if rep != expect or len(rep) != leds.LED_REPORT_LEN:
+        bad += 1
+        print('MISMATCH build_led_report: %s' % rep.hex())
+    if leds.parse_led_report(rep) != {
+            'buttons': [255, 0, 255, 0, 255, 0, 255],
+            'side_a': (255, 0, 0), 'side_b': (0, 255, 0),
+            'center1': (0, 0, 255), 'center2': (255, 255, 0),
+            'fallback': (255, 255, 255)}:
+        bad += 1
+        print('MISMATCH parse_led_report')
+    for badargs in ({'buttons': (255,) * 6}, {'side_a': (256, 0, 0)},
+                    {'center1': (-1, 0, 0)}):
+        try:
+            leds.build_led_report(**badargs)
+        except ValueError:
+            pass
+        else:
+            bad += 1
+            print('MISMATCH build_led_report accepted %r' % (badargs,))
+    for name in leds.PATTERNS:
+        for t in (0.0, 0.37, 1.25):
+            pp = b'\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' if name == 'reactive' else None
+            rr = leds.pattern_report(name, t, pp)
+            if len(rr) != leds.LED_REPORT_LEN or any(not 0 <= x <= 255 for x in rr):
+                bad += 1
+                print('MISMATCH LED pattern %s t=%s' % (name, t))
+    rp = leds.pattern_report('reactive', 0.0, b'\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00')
+    if rp[0] != 255 or rp[1] != 96:
+        bad += 1
+        print('MISMATCH reactive LED button flags: %s' % rp[:7].hex())
+
     print('offline selftest:', ', '.join('%s=%d' % kv for kv in sorted(counts.items())),
           '->', 'ALL OK' if bad == 0 else '%d BAD' % bad)
     return 0 if bad == 0 else 1

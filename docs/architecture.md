@@ -24,8 +24,13 @@ Code-level map of the `f2pe` package and the build pipeline. Protocol facts:
 └──────────────────┘  │        └────────┬─────────┘
                       │                 │
                       │        ┌────────┴─────────┐
-                      └───────▶│  f2pe/aes.py     │  pure-Python AES-128-ECB
-                               └──────────────────┘   (no third-party deps)
+                      ├───────▶│  f2pe/aes.py     │  pure-Python AES-128-ECB
+                      │        └──────────────────┘   (no third-party deps)
+                      │        ┌──────────────────┐
+                      └───────▶│  f2pe/leds.py    │  stdlib+ctypes libusb-1.0:
+                               │  LED report/pat- │  eAcloud interface-1 EP 0x03
+                               │  terns, transport│  (HID Support LED control)
+                               └──────────────────┘
 * compatibility shims: add the repo root to sys.path and re-export the package
 ```
 
@@ -80,6 +85,7 @@ result by readback. The GUI never sends a SET from the UI thread.
 | Layout blocks (`0x0d`/`0x0e`) | `parse_block`, `build_block(tab, A, C, B)`, `TAB_NAMES`, `key_name`, `_KEY_NAMES` |
 | Lighting (`0x11`/`0x12`/`0x17`) | `parse_lighting`, `build_lighting(sub, floats)`, `commit_lighting(dev)`, `SWATCH_NAMES`, `SWATCH_SUB_COUNT`, `EFFECT_NAMES`, `LIGHTING_MODE_DEFAULT` |
 | Edit field (`0x14`/`0x15`) | `parse_edit(raw)` (raw → ms, `None` for foreign ids), `build_edit(ms)` (→ `00 08 <u16 BE>`) |
+| HID LEDs (`f2pe.leds`) | `build_led_report`, `parse_led_report`, `pattern_report`, `LED_BUTTONS`, `PATTERNS`, `hsv_rgb`; `LedTransport` (ctypes libusb-1.0, interface 1 EP `0x03` OUT) |
 | Firmware | `load_firmware(path)` → `(json_info, image)`, `flash_frames(img)`, `flash_selftest()` |
 | CLI | `main()`, `cmd_*` per subcommand |
 

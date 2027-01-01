@@ -175,7 +175,16 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
 ## Next steps (suggested order)
 
 1. Optional GUI polish: redesign the layout closer to the original exe, in
-   smaller sections.
+   smaller sections. A GUI “LED Lab” tab for the new `f2pe leds` feature
+   (pattern preset + sliders/pickers + Stop/restore) is also a natural later
+   addition.
+2. Per-pixel LED investigation (later): map the 39-slot output buffer
+   `0x20002fbc` and LED index arrays (`0x20000d00/d07/d17/d1e/d25`) to
+   physical LEDs; determine whether any interface can drive individual
+   side-strip pixels beyond the normal two-point gradient.
+3. Windows-exe/languagepack hidden-feature hunt (later): scan
+   `languagepack.xml` and the exe string tables for unused labels/tooltips/
+   dialogs beyond the KD/HID/Spixxtxxls findings.
 
 ## Non-code follow-ups
 

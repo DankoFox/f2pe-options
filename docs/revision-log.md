@@ -545,3 +545,23 @@ live-verifies the whole Steam path from Linux.
   tooltip to describe the verified eAcloud HID LED-control endpoint instead
   of “no observable effect / purpose unknown”. Also recorded the live HID LED
   report validation in protocol/open-questions/firmware docs.
+
+## 2027-01-02 — CLI: `f2pe leds raw` / `f2pe leds play` HID LED control
+
+- Added `f2pe/leds.py` (stdlib-only; ctypes libusb-1.0 transport for eAcloud
+  interface-1 EP `0x03`, 22-byte report builder/parser, built-in patterns
+  breathe/wave/rainbow/alt/reactive with 0x10 poll input) and CLI subcommands:
+  - `f2pe leds raw --buttons B0..B6 --side-a R,G,B ... --seconds N --rate HZ`
+  - `f2pe leds play PATTERN [--seconds N] [--rate HZ]`
+  - `--dry-run` prints the 22-byte report without touching the device.
+  Both commands require eAcloud mode, open/claim interface 1 before touching
+  config, temporarily set HID Support on (verified readback), always restore
+  the previous HID Support byte in `finally` (including Ctrl-C), and rely on
+  the firmware’s 3000-tick auto-revert if the host dies. No forbidden hidden
+  opcodes used (only 0x06/0x0b reads/writes and plaintext 0x10 polls for
+  reactive).
+- `udev/99-f2pe.rules` now grants usbfs node access for 1CCF:1014 to `wheel`
+  (HID Support LED interface has no hidraw node); docs/installation updated.
+- Added offline self-test coverage for report layout/ranges and all patterns;
+  live smoke-tested `leds raw`, `leds play breathe` and `leds play reactive`
+  on the controller (HID Support restored to 0, state unchanged).

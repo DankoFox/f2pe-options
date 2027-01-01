@@ -19,7 +19,7 @@ import struct
 import sys
 import time
 
-from . import aes
+from . import aes, leds
 
 KSTATIC = bytes.fromhex('07080c4336575936200c090000000000')
 # eAcloud-mode vendor report descriptor (interface 2).
@@ -729,6 +729,149 @@ def cmd_knob_set(args, dev):
         raise SystemExit(1)
 
 
+def _leds_parse_rgb(spec, opt):
+    if spec is None:
+        return (0, 0, 0)
+    parts = spec.split(',')
+    if len(parts) != 3:
+        raise SystemExit('%s needs R,G,B (3 values 0..255)' % opt)
+    try:
+        vals = tuple(int(x, 0) for x in parts)
+    except ValueError:
+        raise SystemExit('%s needs integer R,G,B values' % opt)
+    for v in vals:
+        if not 0 <= v <= 255:
+            raise SystemExit('%s value out of range 0..255: %r' % (opt, v))
+    return vals
+
+
+def _leds_parse_buttons(spec):
+    if spec is None:
+        return (255,) * 7
+    parts = spec.split(',')
+    if len(parts) != 7:
+        raise SystemExit('--buttons needs 7 comma-separated values (BT-A,B,C,D,FX-L,FX-R,Start)')
+    try:
+        vals = tuple(int(x, 0) for x in parts)
+    except ValueError:
+        raise SystemExit('--buttons needs integer values 0..255')
+    for v in vals:
+        if not 0 <= v <= 255:
+            raise SystemExit('--buttons value out of range 0..255: %r' % (v,))
+    return vals
+
+
+def _leds_check_duration(secs, rate):
+    if not (0 < secs <= 3600):
+        raise SystemExit('--seconds must be > 0 and <= 3600')
+    if not (0.1 <= rate <= 100):
+        raise SystemExit('--rate must be between 0.1 and 100 Hz')
+
+
+def _leds_require_ea_cloud(dev):
+    mode = dev.get(0x0b, b'')
+    if mode != b'\x00':
+        raise SystemExit(
+            'f2pe leds requires eAcloud mode (0x0b=%s); switch with '
+            "'f2pe mode eacloud' first" % (mode.hex() or '?'))
+
+
+def _leds_set_hid(dev, val):
+    raw = state_get(dev)
+    if len(raw) != 14:
+        raise RuntimeError('unexpected state len %d' % len(raw))
+    st = parse_state(raw)
+    if st['hid_support'] == val:
+        return
+    st['hid_support'] = val
+    state_set(dev, build_state(st))
+    back = state_get(dev)
+    if len(back) != 14 or back[4] != val:
+        raise RuntimeError('HID Support readback mismatch: %s' % back.hex())
+
+
+def _leds_run(dev, args, make_report, reactive=False):
+    if args.dry_run:
+        pay = b'\x00' * 11 if reactive else None
+        rep = make_report(0.0, pay)
+        print('LED report:', rep.hex())
+        print('  decode:', leds.parse_led_report(rep))
+        return
+    if dev is None:
+        raise SystemExit('device required')
+    _leds_require_ea_cloud(dev)
+    secs = float(args.seconds)
+    rate = float(args.rate)
+    _leds_check_duration(secs, rate)
+    transport = leds.LedTransport()
+    transport.open()
+    prev_hid = None
+    try:
+        raw = state_get(dev)
+        if len(raw) != 14:
+            raise SystemExit('unexpected state len %d' % len(raw))
+        prev_hid = raw[4]
+        if prev_hid != 1:
+            _leds_set_hid(dev, 1)
+            print('HID Support: enabled temporarily')
+        else:
+            print('HID Support: already on')
+        t0 = time.monotonic()
+        sent = 0
+        seq = 0
+        while True:
+            now = time.monotonic()
+            t = now - t0
+            if t >= secs:
+                break
+            poll = None
+            if reactive:
+                try:
+                    op, _, pay = parse_frame(dev.poll(seq & 0xff))
+                    if op == 0x10 and len(pay) >= 11:
+                        poll = pay
+                except Exception as e:  # noqa
+                    print('poll error:', e)
+                seq += 1
+            transport.send(make_report(t, poll))
+            sent += 1
+            target = t0 + sent / rate
+            dt = target - time.monotonic()
+            if dt > 0:
+                time.sleep(dt)
+        print('sent %d LED report(s) at %.1f Hz (%.2f s)' %
+              (sent, rate, time.monotonic() - t0))
+    finally:
+        if prev_hid is not None and prev_hid != 1:
+            try:
+                _leds_set_hid(dev, prev_hid)
+                print('HID Support: restored to %d' % prev_hid)
+            except Exception as e:  # noqa
+                print('warning: failed to restore HID Support: %s' % e)
+        transport.close()
+
+
+def cmd_leds_raw(args, dev):
+    report = leds.build_led_report(
+        buttons=_leds_parse_buttons(args.buttons),
+        side_a=_leds_parse_rgb(args.side_a, '--side-a'),
+        side_b=_leds_parse_rgb(args.side_b, '--side-b'),
+        center1=_leds_parse_rgb(args.center1, '--center1'),
+        center2=_leds_parse_rgb(args.center2, '--center2'),
+        fallback=_leds_parse_rgb(args.fallback, '--fallback'))
+    if args.dry_run:
+        print('LED report:', report.hex())
+        print('  decode:', leds.parse_led_report(report))
+        return
+    _leds_run(dev, args, lambda t, _p: report)
+
+
+def cmd_leds_play(args, dev):
+    def make_report(t, poll):
+        return leds.pattern_report(args.pattern, t, poll)
+    _leds_run(dev, args, make_report, reactive=(args.pattern == 'reactive'))
+
+
 def cmd_flash(args, dev):
     info, img = load_firmware(args.file)
     frames = list(flash_frames(img))
@@ -786,16 +929,40 @@ def main():
     p.add_argument('--tab', type=int, choices=[1, 2, 3], default=1,
                    help='layout tab: 1 K&M, 2 Keyboard, 3 Steam (17-byte block)')
     p.set_defaults(fn=cmd_knob_set)
+    p = sub.add_parser('leds', help='HID Support LED control (eAcloud mode only)')
+    lsub = p.add_subparsers(dest='leds_cmd', required=True)
+    lr = lsub.add_parser('raw', help='send a raw 22-byte LED report')
+    lr.add_argument('--buttons', metavar='B0,B1,B2,B3,B4,B5,B6',
+                    help='button brightness 0..255 (default 255 each)')
+    lr.add_argument('--side-a', metavar='R,G,B')
+    lr.add_argument('--side-b', metavar='R,G,B')
+    lr.add_argument('--center1', metavar='R,G,B')
+    lr.add_argument('--center2', metavar='R,G,B')
+    lr.add_argument('--fallback', metavar='R,G,B')
+    lr.add_argument('--seconds', type=float, default=1.0)
+    lr.add_argument('--rate', type=float, default=10.0)
+    lr.add_argument('--dry-run', action='store_true', dest='dry_run_leds')
+    lr.set_defaults(fn=cmd_leds_raw)
+    lp = lsub.add_parser('play', help='play a built-in LED pattern')
+    lp.add_argument('pattern', choices=list(leds.PATTERNS))
+    lp.add_argument('--seconds', type=float, default=8.0)
+    lp.add_argument('--rate', type=float, default=10.0)
+    lp.add_argument('--dry-run', action='store_true', dest='dry_run_leds')
+    lp.set_defaults(fn=cmd_leds_play)
     p = sub.add_parser('flash'); p.add_argument('file'); p.add_argument('--flash', action='store_true')
     p.add_argument('--force', action='store_true'); p.add_argument('--dry-run', action='store_true', dest='dry_run_flash')
     p.set_defaults(fn=cmd_flash, allow_downgrade=False)
     args = ap.parse_args()
-    args.dry_run = args.dry_run or getattr(args, 'dry_run_flash', False)
+    args.dry_run = (args.dry_run or getattr(args, 'dry_run_flash', False)
+                    or getattr(args, 'dry_run_leds', False))
 
     if args.cmd == 'selftest':
         sys.exit(0 if flash_selftest() else 1)
     if args.cmd == 'flash' and args.dry_run:
         cmd_flash(args, None)
+        return
+    if args.cmd == 'leds' and args.dry_run:
+        args.fn(args, None)
         return
     if args.dry_run:
         raise SystemExit('dry-run for this command requires a device to read current state')
