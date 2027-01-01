@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """f2pe_gui - native Linux (PySide6/Qt6) configuration GUI for the Gamo2
-FAUCETWO Portable (F2PE), built on tools/f2pe.py.
+FAUCETWO Portable (F2PE), built on f2pe.core.
 
 Protocol reference: docs/protocol.md. Only the vendor control hidraw node is
 ever opened (see AGENTS.md). All SETs are read-modify-write, echo firmware-
@@ -880,7 +880,8 @@ class MainWindow(QMainWindow):
         gl.addWidget(self.lbl_steam)
         note = QLabel('Editing the Steam tab is not enabled: the 0x0d SET layout for tab 3 '
                       'was never captured, and the combo item names for the PS4 buttons are '
-                      'not extracted from the app yet (docs/protocol.md §4c, §9).')
+                      'not extracted from the app yet (docs/layout-blocks.md, '
+                      'docs/open-questions.md).')
         note.setWordWrap(True); note.setStyleSheet('color: #888;')
         gl.addWidget(note)
         bl.addWidget(g)

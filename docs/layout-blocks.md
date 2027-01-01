@@ -8,7 +8,7 @@ GET reply into `dev+0x37..0xa8`).
 50-byte payload: `[tab][A 16][C 32][B 1]`. `tab` = 1 Keyboard & Mouse,
 2 Keyboard-only, 3 Steam (tab 3 has A only, 16 bytes; its GET reply is 17 bytes).
 Parsed by `f2pe.parse_block` / built by `f2pe.build_block`; written by the
-CLI `knob-set` (gated behind `--experimental`) and the GUI keyboard tabs.
+CLI `knob-set` and the GUI keyboard tabs.
 
 ## Tab 1 — Keyboard & Mouse
 
@@ -83,8 +83,10 @@ within a session in K&M mode (captured `8a5827de3465c380b7cb9586` for the whole
 K&M session) and changes occasionally on the live device — every GET 0x0e 01
 may return a different value. The app stores it and echoes it back unchanged in
 the 0x0d SET. `f2pe knob-set` does the same RMW (GET 0x0e 01 → modify A →
-SET 0x0d); the CLI still refuses the write without `--experimental` until a
-live 0x0d write has been verified.
+SET 0x0d) and verifies by readback. Verified live 2027-01-01 on V24 (Windows
+hidapi, eAcloud): flipping A[7] (VOL-L axis 0→1) changed only that byte, the
+ack was empty, restoring the original byte returned A byte-identically, and the
+token tail changed on every GET (the firmware ignores it).
 
 Firmware analysis (2026-12-31, see [firmware.md](firmware.md)): 0x0d does
 **not** validate the token — the firmware memcpys the whole 33-byte C+B block to

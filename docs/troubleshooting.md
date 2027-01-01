@@ -54,12 +54,6 @@ the LEDs when sub 4 is written. The vendor app always sends all five subs.
 `f2pe.commit_lighting()` re-sends sub 4 after any edit — call it after any new
 lighting write path ([lighting.md](lighting.md#firmware-side-lighting-model)).
 
-### `knob-set` refuses to write
-
-Intentional: the 12-byte tail of the `0x0d` payload has per-session values.
-Use the GUI keyboard tabs (which echo the device token) or pass `--experimental`
-([layout-blocks.md](layout-blocks.md#the-12-byte-token)).
-
 ### `flash` refuses
 
 - Without `--flash` it refuses by design; use `--dry-run` to preview.

@@ -139,4 +139,19 @@ established. Paths: [protocol.md](protocol.md), [layout-blocks.md](layout-blocks
 
 - `docs/protocol.md` split into focused topic pages; safety rules consolidated
   in `AGENTS.md`; user-facing install/usage/release material moved from
-  `README.md` into `docs/`. No code or wire facts changed.
+  `README.md` into `docs/`. No code or wire facts changed. Commit `88fdb51`.
+
+## 2027-01-01 — live `0x0d` verification
+
+- Windows hidapi live probe (`work/probe_win.py`, eAcloud 1CCF:1014, product
+  "Sky Star"): read-only burst matched the 2026-12-31 probe (version V24, state
+  brightness 45 / debounce 8, K&M A unchanged). `0x0d` RMW write verified:
+  GET 0x0e 01 → A[7] (VOL-L axis) 00→01 → SET 0x0d → empty ack → readback
+  shows only A[7] changed and a new random token tail → restore echoing the
+  latest GET's token → A byte-identical to the original.
+- `knob-set` no longer gated behind `--experimental` and now verifies by
+  readback. Doc pointers in `f2pe/gui.py` fixed (`docs/layout-blocks.md`,
+  `docs/open-questions.md`); stale claims corrected in `f2pe/core.py`
+  (`--dry-run` only for `flash`), `f2pe/gui.py` (built on `f2pe.core`) and
+  `udev/99-f2pe.rules` (0E8F:1223). Probe note:
+  `work/notes/live-2027-01-01-0d-rmw.txt`.

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """f2pe - native Linux control tool for the Gamo2 FAUCETWO Portable (F2PE).
 
-Protocol reference: docs/protocol.md. All commands default to --dry-run (print
-the frames that would be sent, touch nothing). Live use requires access to the
+Protocol reference: docs/protocol.md. Every command except `flash --dry-run`
+talks to the device; `--dry-run` is only implemented for `flash` (prints the
+frames that would be sent, touches nothing). Live use requires access to the
 vendor hidraw node (root or udev rule; see udev/99-f2pe.rules).
 
 Only the vendor control interface (usage page 0xFF00, no report IDs, 64-byte
@@ -653,12 +654,17 @@ def cmd_knob_set(args, dev):
         i, v = spec.split('=')
         cur[int(i, 0)] = int(v, 0)
     print('0x0d SET payload: %s' % cur.hex())
-    if not args.experimental:
-        raise SystemExit('0x0d payload contains a 12-byte tail whose semantics are '
-                         'unknown (changes on every GET, differs from captured SET); '
-                         'refusing to write. Pass --experimental to override.')
     r = dev.set(0x0d, bytes(cur))
     print('ack:', r.hex() or '(empty)')
+    back = dev.get(0x0e, b'\x01')
+    bad = []
+    for spec in args.byte or []:
+        i, v = spec.split('=')
+        if len(back) != 50 or back[int(i, 0)] != int(v, 0):
+            bad.append(spec)
+    print('readback:', 'OK' if not bad else 'MISMATCH %s' % ', '.join(bad))
+    if bad:
+        raise SystemExit(1)
 
 
 def cmd_flash(args, dev):
@@ -714,7 +720,6 @@ def main():
     p.set_defaults(fn=cmd_lighting_mode)
     p = sub.add_parser('knob'); p.add_argument('--offset', type=int); p.set_defaults(fn=cmd_knob)
     p = sub.add_parser('knob-set'); p.add_argument('--byte', action='append')
-    p.add_argument('--experimental', action='store_true')
     p.set_defaults(fn=cmd_knob_set)
     p = sub.add_parser('flash'); p.add_argument('file'); p.add_argument('--flash', action='store_true')
     p.add_argument('--force', action='store_true'); p.add_argument('--dry-run', action='store_true', dest='dry_run_flash')

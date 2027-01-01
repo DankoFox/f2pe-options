@@ -23,8 +23,9 @@ the high-signal map. Load other docs only via the table at the bottom.
   while another tool (GUI, CLI, the Windows app) is using it.
 - Do not commit or publish firmware dumps, decrypted corpora, captures or
   keys. `work/`, `*.skystar`, `*.exe`, `*.pcapng`, `*.bin` are git-ignored.
-- Do not write `0x0d` (layout block) live without user consent; `knob-set`
-  stays gated behind `--experimental` until a live write is verified.
+- `0x0d` layout-block writes are read-modify-write only: echo the 12-byte
+  token from the **latest** `0x0e 01` reply unchanged (it changes per GET;
+  verified live 2027-01-01).
 
 ## Commands
 
@@ -127,6 +128,5 @@ work/               Ghidra project, decrypted corpora, dumps, flash_img.bin (ign
 
 ## Current focus
 
-Open work is listed in `docs/open-questions.md`: live-verify a `0x0d` write,
-extract the Steam combo item lists, finish the firmware RE (input path, QEI,
-lighting engine, NVM map).
+Open work is listed in `docs/open-questions.md`: extract the Steam combo item
+lists, finish the firmware RE (input path, QEI, lighting engine, NVM map).

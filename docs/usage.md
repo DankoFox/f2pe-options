@@ -43,7 +43,7 @@ f2pe lighting                       # lighting table (HSV swatches)
 f2pe lighting-set 0 --hsv 30,0.7,1  # edit a swatch (repeatable), or --float i=v
 f2pe lighting-mode [--set 0,1,2,0]  # read / set fonts,buttons,side,center effects
 f2pe knob [--offset N]              # layout-tab block 0x0e 01 (read-only)
-f2pe knob-set --byte 7=1 --experimental   # write the layout block (experimental)
+f2pe knob-set --byte 8=1            # layout block: 0-based payload index 8 = A[7] (VOL-L axis)
 f2pe mode eacloud|km                # switch mode (the device reboots)
 f2pe edit 250                       # numeric edit field (op 0x14)
 f2pe restore                        # restore defaults
@@ -61,7 +61,7 @@ f2pe selftest                       # offline flash-frame self-test (needs the a
 | `set-state` | `--brightness`, `--debounce`, repeatable `--field idx=value`; readback verified |
 | `lighting` / `lighting-set SUB` | table read / read-modify-write edit with `--hsv h,s,v` or `--float i=v` (repeatable); sub 4 has only 7 meaningful floats, the tail is preserved; re-sends sub 4 so the firmware renders the change |
 | `lighting-mode` | GET `0x16` / SET `0x17`; `--set b0,b1,b2,b3` = fonts, buttons, side, center (values in [lighting.md](lighting.md#effect-modes-0x16-get--0x17-set)) |
-| `knob` / `knob-set` | layout-tab block; `knob-set --byte idx=value` is refused without `--experimental` |
+| `knob` / `knob-set` | layout-tab block; `knob-set --byte idx=value` (0-based into the 50-byte payload: 0=tab, 1..16=A) does GET→modify→SET, echoes the token from the latest GET, and verifies by readback |
 | `mode` | `eacloud` or `km` only; fire-and-forget because the device reboots |
 | `edit VALUE` | op `0x14` numeric edit field (id `0x0008`) |
 | `restore` | op `0x0f` restore defaults |

@@ -12,7 +12,7 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
 | `0x06` SET (brightness 100→99→100, ack `01`, readback) | verified 2026-12-30, with user consent |
 | `0x11` SET (sub0 group0 colour edit, readback, original table restored byte-exactly) | verified 2026-12-30, with user consent |
 | `0x0c` mode switch eAcloud ↔ Keyboard & Mouse (device reboots and re-enumerates) | verified |
-| `0x0d` SET (layout-tab block) | **never written live** — `knob-set` refuses without `--experimental` |
+| `0x0d` SET (layout-tab block RMW) | verified 2027-01-01 (Windows hidapi, eAcloud): GET 0x0e 01 → A[7] 00→01 → SET 0x0d → empty ack → readback shows only A[7] changed → restore echoing the latest token → A byte-identical (token changes on every GET, firmware ignores it) |
 | `0x04` flash from this tool | **never executed live**; frame builder validated offline against the capture (`f2pe selftest`) |
 | Offline: all 142 captured config frames rebuild byte-identically from `(op, payload, rand)` | `tools/offline_selftest.py` → `ALL OK` |
 
@@ -28,6 +28,8 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
 - `0x0f` restore-defaults values, `0x0c` mode-select values.
 - Firmware: MCU identification, full dispatcher census incl. hidden opcodes,
   RAM/config map ([firmware.md](firmware.md)).
+- `0x0d` layout-tab RMW write live-verified (2027-01-01); `knob-set` gate removed,
+  readback verification added.
 - Linux hidraw access (udev rule, 65-byte write), GUI with all tabs, packaging
   (wheel/sdist, PyInstaller tarball/AppImage/deb, AUR template, CI).
 
@@ -46,24 +48,20 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
    still found by report descriptor in Keyboard mode; keep an eye on it.
 5. **`.cyacd2` support** (alternative Cypress PSoC bootloader format in the
    vendor file dialog) — not captured, unknown handling in the exe.
-6. **Relax `knob-set`** after a live-tested `0x0d` RMW write
-   (GET `0x0e 01` → modify A → SET `0x0d`, echoing C/B unchanged).
-7. **Firmware RE still to do**: input path / `0x10` reply generator at
+6. **Firmware RE still to do**: input path / `0x10` reply generator at
    `0x20001814`; QEI knob engine (IRQ84/85, `FUN_00003644`/`FUN_00003680`);
    lighting engine details; mode machine + USB identity descriptors; NVM
    persistence map; bootloader (`0x0a` path, `SS900_FPS_BOOT` string).
-8. **Bulbs Effect / Breath Down Time wire field** — `lineEditBreathDownTime`
+7. **Bulbs Effect / Breath Down Time wire field** — `lineEditBreathDownTime`
    (@ui+0x628, default '200' ms) is not in the 14-byte `0x06` payload.
-9. **Left/right pairing of the four gradient control points** in firmware
+8. **Left/right pairing of the four gradient control points** in firmware
    (`DAT_00009814`) — unresolved, so the GUI's V diagram places them by
    convention ([lighting.md](lighting.md)).
 
 ## Next steps (suggested order)
 
-1. Live-verify one `0x0d` RMW write (with user consent), then drop the
-   `--experimental` gate on `knob-set`.
-2. Steam tab control — extract the combo item lists from `FUN_140028470`.
-3. Optional GUI polish: redesign the layout closer to the original exe, in
+1. Steam tab control — extract the combo item lists from `FUN_140028470`.
+2. Optional GUI polish: redesign the layout closer to the original exe, in
    smaller sections.
 
 ## Non-code follow-ups
