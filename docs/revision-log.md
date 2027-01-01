@@ -1,0 +1,142 @@
+# Revision log (audit trail)
+
+Chronological record of protocol findings and code changes. Wire-level facts
+live in the topic pages; this log records *when* and *how* they were
+established. Paths: [protocol.md](protocol.md), [layout-blocks.md](layout-blocks.md),
+[lighting.md](lighting.md), [firmware.md](firmware.md).
+
+## 2026-12-30 — protocol from captures + Ghidra
+
+- Initial protocol spec from captures + Ghidra (crypto, framing, flash,
+  skystar, opcodes, replies).
+- First live read-only contact on the real device (Linux hidraw): handshake
+  (65-byte write with leading `0x00` report-ID) works, version returned, all
+  13 GETs well-formed. Live state SET payload matched a captured `0x06` frame
+  exactly.
+- Live writes verified with user consent: `0x06` SET brightness 100→99→100
+  (ack `01`, readback confirmed); `0x11` SET sub0 group0 → (0,1,1), readback
+  confirmed, original table restored byte-exactly. Offline: all 142 captured
+  config frames rebuild byte-identically from `(op, payload, rand)`.
+- Decoded `0x16`/`0x17` lighting-effect modes and `0x0f` restore-default;
+  added `lighting-mode` CLI command. New CLI commands: `get`, `set`,
+  `lighting`, `lighting-set`, `lighting-mode`, `knob` (read-only); `knob-set`
+  refused without `--experimental` (unknown 12-byte `0x0d` tail).
+- Decoded `0x0d`/`0x0e` field map from `FUN_14001e660` / `FUN_140002670` /
+  `FUN_140003980` (button key codes, 4-key combos in C, VOL flags, opaque
+  token) and the `0x11`/`0x12` lighting table layout and swatch mapping;
+  cross-checked against `work/decrypted_config.txt` and
+  `captures/action-log-merged.txt`. Dumps: `work/dump_lightcmd.out`,
+  `work/dump_lighttab.out`, `work/dump_e660.out`, `work/dump_mwctor.out`,
+  `work/refs_lightnames.out`, `work/refs_swatch.out`, `work/refs_mwarray.out`,
+  `work/refs_lighttab_fn.out`, `work/refs_layout.out`, `work/refs_btnrgb.out`.
+- Round 2 (offline): exact swatch order k=0..17 from the MainWindow ctor
+  widget arrays (k7 = TextBackground/"All 8 lights"), `0x0c` mode values
+  00..03 from the combo items in `FUN_140028470`, tab1 A[7..10] from slot
+  `FUN_140021d20` (action-log labels for VOL-L/VOL-R reverse were swapped),
+  tab3 (Steam) field map from `FUN_140021d20` / `FUN_1400227f0`. Dumps:
+  `work/dump_knobslots.out`, `work/dump_modeswitch.out`, `work/refs_voLL.out`,
+  `work/refs_all8.out`, `work/refs_knob.out`; added `ListFuncs.java`.
+- `0x06` field map completed from `FUN_14001edf0` / `FUN_14001ef10` /
+  `FUN_140027aa0` / `FUN_140027c20` (`work/dump_stateui.out`,
+  `work/refs_statefields.out`).
+
+## 2026-12-30 — GUI
+
+- Built the PySide6 GUI (worker thread, readback-verified SETs, activity log),
+  tested offscreen against the live device; `tools/offline_selftest.py`
+  round-trips all captured SET payloads (ALL OK).
+- GUI polish #1 (UI only): Light Setup mirrors the original exe geometry and
+  labels; colour bars under swatches; keyboard tabs gain a help header and a
+  per-row "Record…" key-combination capture dialog; tab-2 rows renamed to the
+  knob-rotation semantics (VOLR/VOLL = VOL-L CW/CCW, VORR/VORL = VOL-R CW/CCW).
+- GUI polish #2 (UI only): keyboard tabs use readable key-name `QComboBox`
+  pickers (Key 1 + Keys 2–4) instead of hex spinboxes; `_KEY_NAMES` extended
+  (PrintScreen … Keypad Enter); Light Setup side group shows/hides the inactive
+  swatch set instead of greying it out.
+- Knob-time placement: moved "Reverse Delay" and "Keyboard Hold Time" into a
+  "Knob time" group on the Keyboard tab (matches the original exe). Noted that
+  `lineEditBreathDownTime` (@ui+0x628, default '200' ms) has no identified wire
+  field — added to the open questions.
+- GUI polish #3 (UI only): coloured status dot (green/amber/red) via
+  `_set_status(text, color)`; activity-log header with Clear; live "Will send"
+  preview column; "●" on Apply when dirty; "%" suffix on brightness. Commit `f4dfe23`.
+- GUI polish #4 (UI only): persistent Mode bar on top, Globe setup as a
+  persistent panel above the tabs, five tabs total; bars disable when
+  disconnected. Commits `a0a191e` + `ea1caf2`.
+- GUI polish #5 (UI only): tooltips on labels and controls via
+  `_FastTooltipStyle` (250 ms wake-up); Light Setup re-laid out with Qt layouts
+  (no absolute geometry).
+- GUI polish #6 (UI only): `SideLightDiagram` — a ~70° V (left `\`, right `/`,
+  each bar 35° from vertical) painted with the live side colours.
+- GUI polish #7 (UI only): Light Setup compacted into a 2×2 grid. Commit `97dd188`.
+
+## 2026-12-30 — firmware RE, round 1
+
+- Imported `work/flash_img.bin` into Ghidra (ARM:LE:32:Cortex, base 0x0).
+  Located command dispatcher `FUN_00007c70`, lighting storage
+  `DAT_00008490 + sub*0x30`, mode bytes, LED apply `FUN_0000a26c`, gradient
+  render `FUN_00009504`. Firmware LED model has only Left/Right/Center Side
+  (no gradient sub-LEDs) → the reported "left gradient ignores colour" is
+  firmware-side. Dumps: `work/dump_fw_cmd.out`, `work/dump_fw_light.out`,
+  `work/dump_fw_color.out`, `work/refs_lightmem.out`, `work/refs_gradslots.out`.
+- **Firmware lighting commit quirk:** the `0x11` handler re-renders LEDs only
+  when sub == 4; single-sub writes were stored but never rendered. Added
+  `f2pe.commit_lighting()` (re-send sub 4) to CLI `lighting-set` and GUI
+  `op_set_lighting`.
+
+## 2026-12-30 — modes and device handling
+
+- Mode switch `0x0c` is now fire-and-forget (`Device.set_noreply`): the device
+  reboots before the ack, which previously raised `OSError: [Errno 5] EIO`.
+  Added `find_vendor_hidraw_info()` and mode detection in the GUI status bar
+  with auto-reconnect after a switch.
+- Auto-detect: the GUI polls the USB bus every 1 s, auto-connects on plug-in,
+  disables the UI when unplugged ("Not connected — waiting for controller…"),
+  and re-reads on a VID:PID change. `op_close` releases the stale node.
+- Steam mode is a DualShock 4 spoof (`054C:05C4`, no vendor control channel).
+  Added `f2pe.detect_steam_ds4()`; the tool now explains the physical key combo
+  (hold Start+FX-L+FX-R+BT-A >3 s) instead of "node not found". Physical mode
+  combos (hold >3 s, lights flash on success): BT-A = eAcloud, BT-B = K&M,
+  BT-C = Keyboard, BT-D = Steam; Start+FX-L+FX-R alone shows the current mode.
+- Mode-PID corrections (two intermediate fixes, then the definitive one):
+  Keyboard & Mouse and Keyboard-only **share `0E8F:1223`** and are distinguished
+  only by the USB product string. `find_vendor_hidraw_info()` returns
+  `(path, vid, pid, product)`; `resolve_mode(vid, pid, product)` maps
+  `1CCF:1014` → eAcloud, `054C:05C4` → Steam, `0E8F` + "mouse" → K&M,
+  `0E8F` + "keyboard" → Keyboard-only. `MODE_BY_PID` reduced to the two
+  unambiguous PIDs (fallback only). Commit `980f93b` (intermediate).
+- Mode-scoped tab gating: gameplay tabs (K&M / Keyboard / Steam) are editable
+  only in the matching mode, with an explanatory notice otherwise; Steam is
+  greyed out in the mode combo and its tab shows a WIP notice.
+
+## 2026-12-30 — packaging and releasing
+
+- Code moved into the installable `f2pe` package (`core.py`, `gui.py`,
+  `aes.py`); `pyproject.toml` + `MANIFEST.in` add console scripts `f2pe` and
+  `f2pe-gui` and the `[gui]` extra; `tools/` keeps compatibility shims. Wheel
+  and sdist verified to exclude the vendor binary, firmware container, raw
+  captures and `work/`. Commit `f934302`.
+- Standalone release packaging: PyInstaller builds (onefile CLI, onedir Qt6 GUI)
+  in an Ubuntu 22.04 Docker container (glibc 2.35 baseline) produce a tarball,
+  AppImage and `.deb` under `dist-standalone/`. `libexpat.so.1` is filtered out
+  of the GUI bundle so system libfontconfig works on Arch. App icon
+  `f2pe/icon.png`. AUR template + `update-aur.sh`; `.github/workflows/release.yml`
+  publishes a GitHub Release on tag `v*` and optionally pushes AUR with the
+  `AUR_SSH_PRIVATE_KEY` secret. Commit `5d24616`.
+- AUR template pointed at the published `v0.1.0` tarball and repo slug. Commit `4af7527`.
+
+## 2026-12-31 — firmware RE, round 2 + live probe
+
+- MCU = Nuvoton NuMicro M480 (Cortex-M4F; peripheral bases + IRQ handlers match
+  `M480.h`). Dispatcher `FUN_00007c70` census: 21 implemented opcodes incl.
+  hidden `0x09`/`0x0a`/`0x13`/`0x19`; `0x02`/`0x09` = version strings; `0x0d`
+  does not validate the token; RAM/config map + helpers.
+- Live read-only probe (Windows hidapi, handshake + GETs): op `0x09` →
+  bootloader version `SS900_FPS_BOOT_V001_RC_20230424`; `0x0e 01` token is
+  per-session random. Commit `4b0c8a9`.
+
+## 2027-01-01 — documentation restructure
+
+- `docs/protocol.md` split into focused topic pages; safety rules consolidated
+  in `AGENTS.md`; user-facing install/usage/release material moved from
+  `README.md` into `docs/`. No code or wire facts changed.

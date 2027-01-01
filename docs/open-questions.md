@@ -1,0 +1,76 @@
+# Open questions, verified status and next steps
+
+What is known, what has been verified on the real device, and what is left.
+History of how each item was resolved: [revision-log.md](revision-log.md).
+
+## Verified on the live device
+
+| what | status |
+|---|---|
+| Handshake (65-byte hidraw write with leading `0x00` report-ID), all 13 GETs | verified 2026-12-30 (Linux `/dev/hidraw6`) and 2026-12-31 (Windows hidapi) |
+| Version `SS1010_SV1_V24_RC_20250124`; bootloader version via hidden GET `0x09` = `SS900_FPS_BOOT_V001_RC_20230424` | verified |
+| `0x06` SET (brightness 100→99→100, ack `01`, readback) | verified 2026-12-30, with user consent |
+| `0x11` SET (sub0 group0 colour edit, readback, original table restored byte-exactly) | verified 2026-12-30, with user consent |
+| `0x0c` mode switch eAcloud ↔ Keyboard & Mouse (device reboots and re-enumerates) | verified |
+| `0x0d` SET (layout-tab block) | **never written live** — `knob-set` refuses without `--experimental` |
+| `0x04` flash from this tool | **never executed live**; frame builder validated offline against the capture (`f2pe selftest`) |
+| Offline: all 142 captured config frames rebuild byte-identically from `(op, payload, rand)` | `tools/offline_selftest.py` → `ALL OK` |
+
+## Done
+
+- Crypto, framing, handshake key derivation, reply decryption, flash protocol,
+  `.skystar` container ([protocol.md](protocol.md), [firmware.md](firmware.md)).
+- `0x06` global state, all 14 bytes mapped ([protocol.md §4](protocol.md)).
+- `0x0d`/`0x0e` layout-tab field maps for tabs 1–3 incl. the 12-byte token
+  ([layout-blocks.md](layout-blocks.md)).
+- `0x11`/`0x12` lighting table, swatch order and defaults; `0x16`/`0x17`
+  effect-mode enum ([lighting.md](lighting.md)).
+- `0x0f` restore-defaults values, `0x0c` mode-select values.
+- Firmware: MCU identification, full dispatcher census incl. hidden opcodes,
+  RAM/config map ([firmware.md](firmware.md)).
+- Linux hidraw access (udev rule, 65-byte write), GUI with all tabs, packaging
+  (wheel/sdist, PyInstaller tarball/AppImage/deb, AUR template, CI).
+
+## Still open
+
+1. **Steam tab combo item lists** — names for the PS4 button combo indexes
+   (defaults `00 01 02 03 04 05 0b`) and the digital knob combos (`Square`,
+   `Circle`, `Triangle`, …); analog axis combos are known (6 items). Needed to
+   make the Steam tab editable. Live sync only.
+2. **`0x18`/`0x19` block** (30 B; firmware stores it at `0x20002350`), hidden
+   `0x13` timer (500 constant), `0x14`/`0x15` edit field id `0x0008`
+   (500 ↔ 250 ms; `lineEditBreathDownTime` hypothesis), `0x0b` GET → 1 byte.
+3. **The 12-byte token's generation rule** (firmware `0x0d` ignores it — stored
+   blindly); meaning of tab1 A[11..15] (firmware-owned, echoed back).
+4. **`0E8F:1223` control channel** — confirmed live that the vendor node is
+   still found by report descriptor in Keyboard mode; keep an eye on it.
+5. **`.cyacd2` support** (alternative Cypress PSoC bootloader format in the
+   vendor file dialog) — not captured, unknown handling in the exe.
+6. **Relax `knob-set`** after a live-tested `0x0d` RMW write
+   (GET `0x0e 01` → modify A → SET `0x0d`, echoing C/B unchanged).
+7. **Firmware RE still to do**: input path / `0x10` reply generator at
+   `0x20001814`; QEI knob engine (IRQ84/85, `FUN_00003644`/`FUN_00003680`);
+   lighting engine details; mode machine + USB identity descriptors; NVM
+   persistence map; bootloader (`0x0a` path, `SS900_FPS_BOOT` string).
+8. **Bulbs Effect / Breath Down Time wire field** — `lineEditBreathDownTime`
+   (@ui+0x628, default '200' ms) is not in the 14-byte `0x06` payload.
+9. **Left/right pairing of the four gradient control points** in firmware
+   (`DAT_00009814`) — unresolved, so the GUI's V diagram places them by
+   convention ([lighting.md](lighting.md)).
+
+## Next steps (suggested order)
+
+1. Live-verify one `0x0d` RMW write (with user consent), then drop the
+   `--experimental` gate on `knob-set`.
+2. Steam tab control — extract the combo item lists from `FUN_140028470`.
+3. Optional GUI polish: redesign the layout closer to the original exe, in
+   smaller sections.
+
+## Non-code follow-ups
+
+- No `LICENSE` file yet — the AUR package marks the license as `custom`; add
+  one before distributing binaries publicly.
+- The AUR package `f2pe-options-bin` has not been published (template and
+  automation are ready — see [releasing.md](releasing.md)).
+- No i18n: the GUI is English-only; `languagepack.xml` (EN/中文/JA) is kept as
+  a reference from the original app.

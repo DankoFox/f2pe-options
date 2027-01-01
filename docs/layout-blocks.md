@@ -1,0 +1,93 @@
+# Layout-tab blocks (`0x0d` SET / `0x0e` GET)
+
+Part of the [wire protocol](protocol.md#4-command-opcodes-host--device-on-ep-0x02).
+Decoded from the UI map-button handler `FUN_14001e660` (writes 4 bytes per
+button: 1 byte into A + 3 bytes into C) and from `FUN_140002670` (stores the
+GET reply into `dev+0x37..0xa8`).
+
+50-byte payload: `[tab][A 16][C 32][B 1]`. `tab` = 1 Keyboard & Mouse,
+2 Keyboard-only, 3 Steam (tab 3 has A only, 16 bytes; its GET reply is 17 bytes).
+Parsed by `f2pe.parse_block` / built by `f2pe.build_block`; written by the
+CLI `knob-set` (gated behind `--experimental`) and the GUI keyboard tabs.
+
+## Tab 1 — Keyboard & Mouse
+
+`A`=dev+0x37..0x46, `C`=dev+0x57..0x76, `B`=dev+0x77.
+
+| field | meaning | UI object |
+|---|---|---|
+| A[0..6] | first key code of buttons A,B,C,D,FX_L,FX_R,Start | `BtnKeyBoardmapA`..`Start` |
+| C[0..20] | extra 3 key codes per button (3 each, same order) → up to 4-key combos | label text `labelMapA`..`labelMapStart` |
+| A[7] | VOL-L rotate axis: 0=Mouse X-axis, 1=Mouse Y-axis | `ComboBoxMouseVOLL` (ui+0x108, dev+0x3e) |
+| A[8] | VOL-L reverse flag (bool) | `checkBoxVoLL` (ui+0x110, dev+0x3f) |
+| A[9] | VOL-R rotate axis: 0=Mouse X-axis, 1=Mouse Y-axis | `ComboBoxMouseVOLR` (ui+0xf0, dev+0x40) |
+| A[10] | VOL-R reverse flag (bool) | `checkBoxVOLR` (ui+0x128, dev+0x41) |
+| A[11..13] | `ff ff ff` (firmware-owned, only seen in GET replies) | |
+| A[14..15] | `07 09` (firmware-owned, only seen in GET replies) | |
+| C[21..31]+B | 12-byte opaque token from the last GET 0x0e 01 reply (echoed unchanged) | |
+
+Key codes are USB HID keyboard usages (page 0x07): 0x07=d, 0x09=f, 0x0d=j,
+0x0e=k, 0x06=c, 0x10=m, 0x28=Enter, 0x1d=z (remap BT-A→Z at 14:53), 0xe2 seen once
+(LeftAlt modifier). Default K&M A = `07 09 0d 0e 06 10 28 00 00 01 00 ff ff ff 07 09`
+(d f j k c m Enter; A[7]=0 Mouse X, A[8]=0 rev off, A[9]=1 Mouse Y, A[10]=0 rev off).
+A[7..10] are written by slot FUN_140021d20 (sources: ComboBoxMouseVOLL→0x3e,
+checkBoxVoLL→0x3f, ComboBoxMouseVOLR→0x40, checkBoxVOLR→0x41). Capture note:
+merged t=3194.721 (A[10] 00→01) and t=3400.171 (A[8] 00→01) were labelled
+swapped in the automation action log ("VOL-L-Reverse" / "VOL-R-Reverse"); the
+code mapping above is authoritative.
+
+## Tab 2 — Keyboard-only
+
+`A`=dev+0x47..0x56, `C`=dev+0x78..0x97, `B`=dev+0x98.
+
+A[0..6] = buttons A..Start (same as tab 1); A[7]/A[8]/A[9]/A[10] = VOL-R,
+VOL-L, VOL-R-right, VOL-L-left? key codes mapped by `BtnOnlyKeyBoardmapVOLR`
+(dev+0x4e), `...VOLL` (0x4f), `...VORR` (0x50), `...VORL` (0x51); the extra 3 key
+codes live in C[21..23], C[24..26], C[27..29], C[30..31]+B (so B = 4th byte of
+the last button). Captured default: `07 09 0d 0e 06 10 28 1a 14 13 12 ff ff 00 01 00`
+(0x1a=w, 0x14=q, 0x13=p, 0x12=o).
+
+## Tab 3 — Steam
+
+`A`=dev+0x99..0xa8 only (16 B, no C/B; reply 17 bytes).
+Captured default `00 01 02 03 04 05 0b 00 00 1e 1e 00 00 1f 1f 00` →
+A3 = `00 01 02 03 04 05 0b 00 00 1e 1e 00 00 1f 1f 00`. Field map from slots
+FUN_140021d20 / FUN_1400227f0 (UI sync via FUN_1400220c0):
+
+| byte | meaning | UI object |
+|---|---|---|
+| A3[0..6] | PS4 button map combo indexes for A,B,C,D,FX_L,FX_R,Start | `comboBoxPS4A`(0x370) `PS4B`(0x340) `PS4C`(0x348) `PS4D`(0x350) `PS4FX_L`(0x358) `PS4FX_R`(0x360) `PS4Start`(0x368) |
+| A3[7] | Left knob output mode: 0 = analog, 1 = digital | `radioButtonPS4Left1` (analog, 0x308) / `radioButtonPS4Left2` (digital, 0x310) |
+| A3[8] | Left knob reverse flag | `checkBoxLeftKonbOutReverse` (0x328) |
+| A3[9] | Left knob: analog mode = `comboBoxLeftKnobAnalogOutput`(0x2e8) index + 0x1e; digital mode = CCW combo `comboBoxLeftKnobDigitalOutputCCW`(0x2f8) index | |
+| A3[10] | Left knob: analog mode = same analog index + 0x1e; digital mode = CW combo (0x318) index | |
+| A3[11] | Right knob output mode: 0 = analog, 1 = digital | `radioButtonPS4Right1` (0x3a8) / `radioButtonPS4Right2` (0x380) |
+| A3[12] | Right knob reverse flag | `checkBoxRightKonbOutReverse` (0x3b8) |
+| A3[13] | Right knob: analog = `comboBoxRightKnobAnalogOutput`(0x3c8) index + 0x1e; digital = CCW combo `comboBoxRightKnobDigitalOutputCCW`(0x3b0) index | |
+| A3[14] | Right knob: analog = analog index + 0x1e; digital = CW combo `comboBoxRightKnobDigitalOutputCW`(0x388) index | |
+| A3[15] | unused (0) | |
+
+Default decode: A,B,C,D,FX_L,FX_R,Start = combo 0..5,11; both knobs analog
+(A3[7]=A3[11]=0), reverse off, left analog index 0x1e→0, right analog index
+0x1f→1. Combo item lists (populated in retranslateUi FUN_140028470): analog
+axis combos 0x2e8/0x3c8 = `LeftStick X-axis`, `LeftStick Y-axis`,
+`RightStick Z-axis`, `RightStick Z rotate-axis`, `L2 X rotate-axis`,
+`R2 Y rotate-axis` (6 items); digital combos contain `Square`, `Circle`,
+`Triangle`, … (full list not yet extracted; combo indexes 0x0b=11 etc. of the
+PS4 button combos not yet mapped to names — see [open-questions.md](open-questions.md)).
+
+## The 12-byte token
+
+The token (`C[21..31]+B` in tab 1) is generated by the device: it is constant
+within a session in K&M mode (captured `8a5827de3465c380b7cb9586` for the whole
+K&M session) and changes occasionally on the live device — every GET 0x0e 01
+may return a different value. The app stores it and echoes it back unchanged in
+the 0x0d SET. `f2pe knob-set` does the same RMW (GET 0x0e 01 → modify A →
+SET 0x0d); the CLI still refuses the write without `--experimental` until a
+live 0x0d write has been verified.
+
+Firmware analysis (2026-12-31, see [firmware.md](firmware.md)): 0x0d does
+**not** validate the token — the firmware memcpys the whole 33-byte C+B block to
+`0x20002379` blindly (tab 1) / `0x20002379+0x21` (tab 2). The token differs
+between every captured session and the 2026-12-31 live probe → per-session/
+per-boot random, not a checksum of the payload.

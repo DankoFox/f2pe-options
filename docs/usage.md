@@ -1,0 +1,74 @@
+# Usage
+
+Install first ([installation.md](installation.md) or the
+[README quick start](../README.md#quick-start)). Protocol background:
+[protocol.md](protocol.md).
+
+The device has **one host connection at a time**: close the GUI before running
+CLI commands, and never run the vendor Windows app at the same time.
+
+## GUI (`f2pe-gui`)
+
+Layout: status bar (coloured status dot + **Read all**) → persistent **Mode**
+selector → persistent **Globe setup** panel → five tabs → activity log with
+**Clear**. The controller is auto-detected, the GUI auto-reconnects after a
+mode switch, and the UI disables when the controller is unplugged.
+
+| tab | what it does |
+|---|---|
+| *(Globe setup panel)* | Always visible because it applies to every mode: Bulbs Effect, Brightness, HID Support, Debounce Time, KD Debounce, Sensitivity, FX-R+FX-L+START anti-accidental touch — applied on change with readback verification |
+| Keyboard && Mouse | Key mapping per button (up to 4 simultaneous keys: Key 1 main + Keys 2–4, readable key-name pickers), **Record…** captures a real key combination, VOL-L/VOL-R axis + reverse; apply / restore defaults |
+| Keyboard | Key mapping for the keyboard-only layout (7 buttons + 4 knob-rotation actions VOL-L/VOL-R CW/CCW, key-name pickers), **Knob time** group (Reverse Delay + Hold Time), Record… capture, apply / restore defaults |
+| Steam | Read-only decode of the Steam/PS4 layout block (work in progress) |
+| Light Setup | 2×2 grid: buttons, fonts ("All 8 lights"), side, center. Each swatch shows a colour bar and opens a colour picker; effect combos sit below each group; Restore default. The side group draws a ~70° V following the controller outline and previews the live side colours |
+| Firmware | Preview a `.skystar` (or raw `.bin`) offline, then flash with explicit confirmation and progress |
+
+- Gameplay tabs (Keyboard && Mouse / Keyboard / Steam) are editable only when
+  the controller is in that exact mode; otherwise a notice explains why and how
+  to switch. Steam is greyed out in the mode combo (work in progress).
+- Every SET is verified by reading the value back; a timestamped activity log
+  is shown at the bottom.
+
+## CLI (`f2pe`)
+
+Global options: `--path /dev/hidrawN` overrides auto-detection of the vendor
+hidraw node; `--dry-run` is only implemented for `flash` (every other command
+needs the device and exits with an error under `--dry-run`).
+
+```sh
+f2pe info                           # handshake + all GET queries
+f2pe state [--json]                 # decoded global state
+f2pe set-state --brightness 80     # also --debounce N, --field idx=value
+f2pe lighting                       # lighting table (HSV swatches)
+f2pe lighting-set 0 --hsv 30,0.7,1  # edit a swatch (repeatable), or --float i=v
+f2pe lighting-mode [--set 0,1,2,0]  # read / set fonts,buttons,side,center effects
+f2pe knob [--offset N]              # layout-tab block 0x0e 01 (read-only)
+f2pe knob-set --byte 7=1 --experimental   # write the layout block (experimental)
+f2pe mode eacloud|km                # switch mode (the device reboots)
+f2pe edit 250                       # numeric edit field (op 0x14)
+f2pe restore                        # restore defaults
+f2pe get 18 [hex]                   # raw GET
+f2pe set <op> <hex>                 # raw SET — see the warning below
+f2pe flash FILE.skystar --dry-run   # preview the frames, touch nothing
+f2pe flash FILE.skystar --flash     # real flash (add --force to reflash the same version)
+f2pe selftest                       # offline flash-frame self-test (needs the analysis corpus)
+```
+
+| command | notes |
+|---|---|
+| `info` | handshake + the 13-GET query burst, decoded |
+| `state` | global config block (op `0x06`); `--json` for machine-readable output |
+| `set-state` | `--brightness`, `--debounce`, repeatable `--field idx=value`; readback verified |
+| `lighting` / `lighting-set SUB` | table read / read-modify-write edit with `--hsv h,s,v` or `--float i=v` (repeatable); sub 4 has only 7 meaningful floats, the tail is preserved; re-sends sub 4 so the firmware renders the change |
+| `lighting-mode` | GET `0x16` / SET `0x17`; `--set b0,b1,b2,b3` = fonts, buttons, side, center (values in [lighting.md](lighting.md#effect-modes-0x16-get--0x17-set)) |
+| `knob` / `knob-set` | layout-tab block; `knob-set --byte idx=value` is refused without `--experimental` |
+| `mode` | `eacloud` or `km` only; fire-and-forget because the device reboots |
+| `edit VALUE` | op `0x14` numeric edit field (id `0x0008`) |
+| `restore` | op `0x0f` restore defaults |
+| `get` / `set` | raw opcode access; **`set` forwards any opcode with no safety guard — never send `0x0a`, `0x13` or `0x19`** ([firmware.md](firmware.md#4-hidden-opcodes--never-send)) |
+| `flash` | gates: image length ≤ `0x19000`, explicit `--flash`, `--force` for a same-version reflash |
+| `selftest` | rebuilds the captured flash frames offline; needs `work/decrypted_flash.txt` and `SS1010_SV1_V24_RC_20250124.skystar` in the working directory, so it fails in packaged builds |
+
+Every SET is a single encrypted frame verified by readback. Field layouts:
+[protocol.md](protocol.md) (state), [layout-blocks.md](layout-blocks.md),
+[lighting.md](lighting.md).
