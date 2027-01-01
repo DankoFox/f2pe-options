@@ -565,3 +565,5 @@ live-verifies the whole Steam path from Linux.
 - Added offline self-test coverage for report layout/ranges and all patterns;
   live smoke-tested `leds raw`, `leds play breathe` and `leds play reactive`
   on the controller (HID Support restored to 0, state unchanged).
+- Added `--speed` multiplier to `leds play` (default 1.0; e.g. `--speed 0.25`
+  is 4× slower) for easier visual inspection; docs/usage updated.

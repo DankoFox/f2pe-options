@@ -867,8 +867,12 @@ def cmd_leds_raw(args, dev):
 
 
 def cmd_leds_play(args, dev):
+    speed = float(getattr(args, 'speed', 1.0))
+    if not (0.05 <= speed <= 20):
+        raise SystemExit('--speed must be between 0.05 and 20')
+
     def make_report(t, poll):
-        return leds.pattern_report(args.pattern, t, poll)
+        return leds.pattern_report(args.pattern, t * speed, poll)
     _leds_run(dev, args, make_report, reactive=(args.pattern == 'reactive'))
 
 
@@ -947,6 +951,8 @@ def main():
     lp.add_argument('pattern', choices=list(leds.PATTERNS))
     lp.add_argument('--seconds', type=float, default=8.0)
     lp.add_argument('--rate', type=float, default=10.0)
+    lp.add_argument('--speed', type=float, default=1.0,
+                    help='animation speed multiplier (e.g. 0.25 = 4x slower)')
     lp.add_argument('--dry-run', action='store_true', dest='dry_run_leds')
     lp.set_defaults(fn=cmd_leds_play)
     p = sub.add_parser('flash'); p.add_argument('file'); p.add_argument('--flash', action='store_true')
