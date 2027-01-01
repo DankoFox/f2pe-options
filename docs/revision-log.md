@@ -402,3 +402,23 @@ live-verifies the whole Steam path from Linux.
   tab (0), Keyboard → tab 1, Steam → tab 2 (new `MODE_TAB_INDEX` map in
   `f2pe/gui.py`). eAcloud has no layout tab, so the current tab is left alone.
 - Docs updated: usage.md (Keyboard tab row, gameplay-tab note).
+
+## 2027-01-01 — Firmware: 0x18/0x19 block + 0x13 decoded, handler map, handoff
+
+- Decoded the dispatcher TBB (`0x7cd6`, table `0x7cda`) for all 21
+  implemented opcodes and recorded the handler addresses in
+  [firmware.md](firmware.md). Fixed the 0x18/0x19 storage offsets:
+  the 24-byte block is at `0x20002350` = cfg+0x164 (config base
+  `0x200021ec`), followed by u32 cfg+0x17c and u16 cfg+0x180 — the old
+  `cfg+0x140/+0x144` was a base slip from the lighting-table base
+  `0x20002228`. Documented the 30-byte live default (six LE floats
+  `0,1,1,120,1,1` + `0x00f00028` + `100`) and the SET re-render calls
+  (`FUN_00001698` + `FUN_0000a26c(1)`).
+- Documented the hidden `0x13` trigger state: byte 1 at `0x20001714+0x980`,
+  BE u16 frame[3..4] at +0x981, byte frame[5] at +0x983, u32 500 at +0x984
+  (never send). Semantics of both remain unknown guesses.
+- Added [handoff-firmware-open-questions.md](handoff-firmware-open-questions.md)
+  for the continuation session (state, safety rules, verified facts, handler
+  map, tooling, target list) and linked it from open-questions.md next steps.
+- Also committed the pending usage.md note about auto-selecting the matching
+  gameplay tab after a mode switch.

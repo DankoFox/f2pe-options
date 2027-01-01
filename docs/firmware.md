@@ -105,12 +105,20 @@ handler 0x423b). Distinct MemManage/BusFault/UsageFault vectors → Cortex-M4F.
   0x0f restore defaults (0xff → `FUN_0000a7a0` + `FUN_00009504`; else
   `FUN_0000a624(tab)`); 0x10 poll (copies input state from 0x20001814+4..+0xe);
   0x11 SET lighting (`0x20002228+sub*0x30`; sub<5; sub==4 →
-  `FUN_00009504`/`FUN_00001698`/`FUN_0000a26c(1)`), 0x12 GET; 0x14/0x15 edit
+  `FUN_00009504`/`FUN_00001698`/`FUN_0000a26c(1)`), 0x12 GET; 0x13 hidden SET
+  (state @0x20001714+0x980: byte 1, u16 BE frame[3..4] → +0x981, byte frame[5]
+  → +0x983, u32 500 → +0x984; returns ack, no validation); 0x14/0x15 edit
   pair = **Breath Down Time** (BE u16 id @cfg+0x122 = `0x0008`, value ms
-  @cfg+0x124); 0x16/0x17 lighting-effect
-  modes; 0x18 GET / 0x19 hidden SET (0x20002350 24 B + u32 cfg+0x140 + u16
-  cfg+0x144); 0x04 flash (see §1); 0x0a hidden bootloader-region twin
-  (flash 0x0..0x3000).
+  @cfg+0x124; handlers 0x815a/0x8184); 0x16/0x17 lighting-effect modes;
+  0x18 GET (handler 0x824e: 24 B from 0x20002350 → reply, then u32
+  [cfg+0x17c], u16 [cfg+0x180]; 30-byte reply) / 0x19 hidden SET (handler
+  0x827c: reverse, then `FUN_00001698` + `FUN_0000a26c(1)` LED re-render);
+  0x04 flash (see §1); 0x0a hidden bootloader-region twin (flash 0x0..0x3000).
+- Per-op jump targets (2027-01-01): 0x01→0x7cf4, 0x02→0x7d14, 0x04→0x7d54,
+  0x06→0x82a6, 0x09→0x7d34, 0x0a→0x7e12, 0x0b→0x7ee6, 0x0c→0x7ec2,
+  0x0d→0x7ef4, 0x0e→0x7fc8, 0x0f→0x8030, 0x10→0x80a0, 0x11→0x80d4,
+  0x12→0x810e, 0x13→0x8136, 0x14→0x815a, 0x15→0x8184, 0x16→0x81dc,
+  0x17→0x821e, 0x18→0x824e, 0x19→0x827c; unsupported ops →0x7dc4.
 - **0x0d does NOT validate the 12-byte token** — firmware memcpys the whole
   33-byte C+B block (`frame+0x14`) to `0x20002379` blindly (tab 1) /
   `0x20002379+0x21` (tab 2).
@@ -145,8 +153,8 @@ handler 0x423b). Distinct MemManage/BusFault/UsageFault vectors → Cortex-M4F.
 Config block @0x200021ec: +0x00 mode, +0x01 bulbs, +0x04 float brightness
 (SET = value/100.0), +0x08 reverse delay, +0x09 HID support, +0x0a debounce,
 +0x0c/+0x1c/+0x2c A16 tabs 1/2/3, +0x3c lighting table, +0x120/+0x126/+0x14c/
-+0x14d lighting-effect modes, +0x122/+0x124 edit id/value (BE u16), +0x140 u32
-and +0x144 u16 (0x18/0x19 block tail), +0x182 kb hold BE u16, +0x184 steam
++0x14d lighting-effect modes, +0x122/+0x124 edit id/value (BE u16), +0x164
+30-byte 0x18/0x19 block (24 B + u32 @+0x17c + u16 @+0x180), +0x182 kb hold BE u16, +0x184 steam
 reverse delay, +0x186 steam hold BE u16, +0x18b sensitivity, +0x18c KD,
 +0x1cf anti-touch.
 
@@ -172,14 +180,39 @@ session → per-session/per-boot random.
 
 ## 4. Hidden opcodes — never send
 
+### The 0x18/0x19 block (30 B) and 0x13 hidden trigger — decoded 2027-01-01
+
+Disassembly of the handlers (see the jump-target list in §3) gives the block
+layout:
+
+| offset | size | storage | live default (GET 0x18) |
+|---|---|---|---|
+| 0 | 24 | `0x20002350` (= cfg+0x164) | six LE f32: `0.0, 1.0, 1.0, 120.0, 1.0, 1.0` |
+| 24 | 4 | cfg+0x17c | `28 00 f0 00` (LE u32 `0x00f00028`; u16s 40 and 240) |
+| 28 | 2 | cfg+0x180 | `64 00` (LE u16 100) |
+
+- `0x18` GET (handler 0x824e): `memcpy` 24 B from `0x20002350` to the reply,
+  then copies the u32 at cfg+0x17c and u16 at cfg+0x180; reply length 0x1e.
+- `0x19` SET (handler 0x827c): reverse — stores the 24 B to `0x20002350`,
+  the u32 to cfg+0x17c and the u16 to cfg+0x180, then calls
+  `FUN_00001698` + `FUN_0000a26c(1)` (same LED re-render path as lighting SET
+  sub 4). Never send.
+- `0x13` (handler 0x8136): sets byte `1` at `0x20001714+0x980`, stores
+  frame[3..4] as BE u16 at +0x981, frame[5] at +0x983, and the constant
+  `0x1f4` (500) as u32 at +0x984; acks with no validation. Never send.
+- Semantics of both are unknown; the 0x18 values look like LED calibration /
+  effect parameters (gains and timings), and the earlier config-map offsets
+  `+0x140/+0x144` were a base slip — they are offsets from the lighting-table
+  base `0x20002228` (`+0x140` = `0x20002368` = cfg+0x17c).
+
 Implemented in firmware, never sent by the vendor app, never exposed by our
 tool's named commands:
 
 | op | what it does | why it is forbidden |
 |---|---|---|
 | `0x0a` | flash writer for the **bootloader region** (flash 0x0..0x3000), same state machine as 0x04 | can brick the bootloader |
-| `0x13` | hidden timer/state trigger (sets state@0x20001714+0x980, 500 ms constant) | semantics unknown |
-| `0x19` | hidden SET twin of 0x18 (writes 30-byte block + cfg+0x140/+0x144, re-renders LEDs) | semantics unknown |
+| `0x13` | hidden timer/state trigger (state @0x20001714+0x980: 1, u16 BE frame[3..4], byte frame[5], u32 500) | semantics unknown |
+| `0x19` | hidden SET twin of 0x18 (writes 24 B @0x20002350 = cfg+0x164 + u32 cfg+0x17c + u16 cfg+0x180, re-renders LEDs) | semantics unknown |
 | `0x09` | GET → bootloader version string | harmless (read-only); the only hidden op that was probed live |
 
 `f2pe set <op> <hex>` forwards **any** opcode without a guard — the only thing

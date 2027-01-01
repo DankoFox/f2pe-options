@@ -25,7 +25,8 @@ mode switch, and the UI disables when the controller is unplugged.
 
 - Gameplay tabs (Keyboard && Mouse / Keyboard / Steam) are editable only when
   the controller is in that exact mode; otherwise a notice explains why and how
-  to switch.
+  to switch. After a successful mode switch the matching gameplay tab is
+  selected automatically (eAcloud has no layout tab, so the tab is left as is).
 - Every SET is verified by reading the value back; a timestamped activity log
   is shown at the bottom.
 

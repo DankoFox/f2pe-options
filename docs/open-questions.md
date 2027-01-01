@@ -76,11 +76,22 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   ENTER, baseline-subtracted raw-report capture on the hidraw node). Purpose
   unknown; the "Spixxtxxls" accessory tooltip guess is unverified. The device
   was restored to eAcloud, HID off, after testing.
+- **Hidden `0x18`/`0x19` block + `0x13` trigger disassembled** (2027-01-01):
+  handler addresses for every opcode mapped from the dispatcher TBB;
+  `0x18`/`0x19` is a 30-byte block (24 B @`0x20002350` = cfg+0x164, u32
+  cfg+0x17c, u16 cfg+0x180; SET re-renders LEDs via `FUN_00001698` +
+  `FUN_0000a26c(1)`); `0x13` writes a 6-field state block at
+  `0x20001714+0x980` with a hard-coded 500 constant. Layout in
+  [firmware.md](firmware.md#the-0x1819-block-30-b-and-0x13-hidden-trigger--decoded-2027-01-01);
+  semantics still unknown. See
+  [handoff-firmware-open-questions.md](handoff-firmware-open-questions.md).
 
 ## Still open
 
-1. **`0x18`/`0x19` block** (30 B; firmware stores it at `0x20002350`), hidden
-   `0x13` timer (500 constant).
+1. **`0x18`/`0x19` block semantics** (30 B; layout decoded: 24 B six floats
+   @cfg+0x164, u32 cfg+0x17c, u16 cfg+0x180; SET re-renders LEDs) and the
+   **hidden `0x13` trigger** (state @`0x20001714+0x980`, hard-coded 500) —
+   who reads those values and what they control.
 2. **The 12-byte token's generation rule** (firmware `0x0d` ignores it — stored
    blindly); meaning of tab1 A[11..15] (firmware-owned, echoed back).
 3. **`0E8F:1223` control channel** — confirmed live that the vendor node is
@@ -98,7 +109,11 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
 
 ## Next steps (suggested order)
 
-1. Optional GUI polish: redesign the layout closer to the original exe, in
+1. Resume the firmware investigation from
+   [handoff-firmware-open-questions.md](handoff-firmware-open-questions.md)
+   (0x18/0x19 consumers, 0x13 fields, token rule, tab1 A[11..15], cfg+0x124
+   consumer, QEI/input/lighting engine).
+2. Optional GUI polish: redesign the layout closer to the original exe, in
    smaller sections.
 
 ## Non-code follow-ups
