@@ -241,15 +241,15 @@ debounced button/digital-input flags at +0x104..+0x10a.
 7 active-low GPIO inputs read from `0x40004880` using counters at
 `0x20000bf4[0..6]`, then writes stable states (`raw ^ 1`) to:
 
-| state byte | poll byte | GPIO offset |
-|---|---|---|
-| +0x104 | 0 | +0x00 |
-| +0x105 | 1 | +0x4c |
-| +0x106 | 2 | +0x48 |
-| +0x107 | 3 | +0x44 |
-| +0x108 | 4 | +0x10 |
-| +0x109 | 5 | +0x04 |
-| +0x10a | 6 | +0x40 |
+| state byte | poll byte | GPIO offset | button (live-verified) |
+|---|---|---|---|
+| +0x104 | 0 | +0x00 | BT-A |
+| +0x105 | 1 | +0x4c | BT-B |
+| +0x106 | 2 | +0x48 | BT-C |
+| +0x107 | 3 | +0x44 | BT-D |
+| +0x108 | 4 | +0x10 | FX-L |
+| +0x109 | 5 | +0x04 | FX-R |
+| +0x10a | 6 | +0x40 | Start |
 
 It mirrors each state to `0x20000c02[0..6]` and invokes function-pointer
 callbacks `0x20000d88..0x20000da0` on transitions; with anti-touch enabled
@@ -257,6 +257,14 @@ callbacks `0x20000d88..0x20000da0` on transitions; with anti-touch enabled
 (and flags +0xace/+0xad2/+0xad6) gating the last three buttons. The poll
 bytes are consumed by the font/button LED code (`0x4320`/`0x90f4`) and the
 lighting engines as per-button active flags.
+
+Live read-only poll probe (2027-01-02, Keyboard-only mode) confirmed the order:
+pressing BT-A/B/C/D/FX-L/FX-R/Start alone set poll bytes 0..6 one at a time
+(`0100..`, `0001..`, ..., `......01`), and turning the knobs updated bytes
+7..8 (left QEI) and 9..10 (right QEI). The QEI high byte carries the sample
+metadata bits (bit 1 = new sample, bit 0 = direction: `0x02`/`0x03`), while
+the low byte is the position count; idle/previous values persist when no new
+QEI edge is accepted.
 
 ### HID Support byte (`cfg+0x09`) — purpose resolved
 
@@ -287,6 +295,25 @@ LED buffer `0x20002fbc` directly from the report (in GRB channel order):
 | 16..18 | RGB direct colour for Center2 (lighting entry 11 / array `0x20000d25[1]`) |
 | 19..21 | fallback RGB for a side strip whose 7..9 / 10..12 triple is all zero |
 | 22..63 | not consumed by the renderer |
+
+The corresponding eAcloud interface-1 HID report descriptor is at `0xd8fb`
+(34 bytes, `wDescriptorLength=0x22`) right before the eAcloud config
+descriptor at `0xd91d`:
+
+```
+05 01 09 00 a1 01 15 00 25 01 26 ff 00 19 01 29 16
+79 08 89 08 95 16 75 08 91 02 95 01 75 08 81 03 c0
+```
+
+Effective decode: Generic Desktop usage page (0x01), usage 0, Application
+collection, logical min 0 / logical max 255, usages 1..0x16 (22 usages),
+Report Count 22 × Report Size 8 → **22-byte Output (Data,Var,Abs) report**
+(no Report ID), plus Report Count 1 × Report Size 8 → 1-byte constant Input
+report. The `79 08 89 08` bytes are stray local String-Min/Max items (8/8,
+ignored by standard HID parsers) and the duplicate `25 01`/`26 ff 00` leaves
+logical max 255; match the 22-byte payload consumed by `FUN_00002adc`
+exactly. (A second same-shaped 34-byte descriptor at `0xca90` describes a
+31-usage/31-byte output report; it is not referenced by the eAcloud config.)
 
 So **HID Support enables a PC/accessory host to drive the LEDs directly**
 through the otherwise-unused interface-1 OUT endpoint. `FUN_0000aba4` runs a

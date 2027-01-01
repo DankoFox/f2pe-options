@@ -480,3 +480,12 @@ live-verifies the whole Steam path from Linux.
   debounce counters 0x20000bf4[0..6], callbacks 0x20000d88..da0 and anti-touch
   gating (cfg+0x1cf, state+0xacc..0xad6). Docs updated: firmware.md,
   protocol.md, open-questions.md.
+- **Live poll mapping + HID report descriptor** (same day): read-only `0x10`
+  poll with physical presses confirmed bytes 0..6 = BT-A/B/C/D/FX-L/FX-R/Start
+  and bytes 7..8 / 9..10 = left/right QEI raw samples (live knob turns changed
+  them; high byte metadata 0x02/0x03, low byte count). Decoded eAcloud
+  interface-1 HID Support report descriptor @0xd8fb (34 B): no Report ID,
+  22-byte Output report (22 × 8-bit usages 1..22) + 1-byte const Input; stray
+  local StringMin/StringMax entries (`79 08 89 08`) ignored by parsers. The
+  22-byte output matches the 22-byte LED payload used by `FUN_00002adc`.
+  Docs updated: firmware.md, protocol.md, open-questions.md.

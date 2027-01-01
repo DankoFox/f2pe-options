@@ -110,6 +110,13 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   `FUN_00001860`. Keyboard/K&M descriptors lack EP 0x03 and Steam skips it,
   matching the live no-effect result. See
   [firmware.md](firmware.md#hid-support-byte-cfg0x09--purpose-resolved).
+- **Poll button mapping + HID LED report descriptor live/static confirmed**
+  (2027-01-02): live read-only `0x10` poll showed bytes 0..6 = BT-A/B/C/D/
+  FX-L/FX-R/Start and bytes 7..8 / 9..10 = left/right QEI raw samples (high
+  byte metadata 0x02/0x03, low byte count). The eAcloud HID Support report
+  descriptor @`0xd8fb` (34 B) decodes to a no-Report-ID 22-byte Output report
+  (22 usages × 8 bits), matching the 22-byte LED payload consumed by
+  `FUN_00002adc`. See [firmware.md](firmware.md#hid-support-byte-cfg0x09--purpose-resolved).
 - **Input/QEI, config persistence, bootloader region** (2027-01-01):
   QEI sample handlers `0x8b68`/`0x8c2c` write state+0x10b..0x10e so the 0x10
   poll returns raw QEI0/QEI1 16-bit values big-endian at payload bytes 7..10;
