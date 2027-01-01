@@ -686,7 +686,9 @@ class MainWindow(QMainWindow):
             self.sp_bulb_time: 'Bulbs Effect (breath) time in ms — editable only while '
                                 'Bulbs Effect is ticked. Opcode 0x14 SET / 0x15 GET '
                                 '(device default 500)',
-            self.cb_hid: 'HID support for Spixxtxxls',
+            self.cb_hid: 'HID support toggle (no observable effect in eAcloud or '
+                          'keyboard mode; purpose unknown, possibly for the '
+                          'Spixxtxxls accessory)',
             self.sp_deb: 'Key debounce time in ms',
             self.cb_kd: 'Knob (KD) debounce — raise to 4–5 ms if a knob is erratic',
             self.cb_sens: 'Knob sensitivity (Default / 1 / 2 / 3)',

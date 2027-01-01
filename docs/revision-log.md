@@ -309,3 +309,28 @@ live-verifies the whole Steam path from Linux.
 
 - **GUI polish**: the Bulbs Effect time spinbox shows the bare number; the
   "ms" unit is a plain label beside it, outside the input box.
+
+## 2027-01-01 — HID Support byte: live-tested, no observable effect
+
+- **Experiment** (user-approved, live): toggled `0x06` payload[4]
+  (`checkBoxHidSupport`, `f2pe set-state --field 4=0/1`, readback verified)
+  in eAcloud and keyboard-only mode, comparing raw hidraw reports and evdev
+  event streams.
+- **eAcloud mode**: no USB re-enumeration, same hidraw nodes; evdev
+  capabilities identical (BTN_TRIGGER..0x12c, X/Y/Z/RZ/HAT0X/HAT0Y); button
+  presses emit the same MSC_SCAN + EV_KEY stream; knob sweeps ABS_X/ABS_Y
+  0–255 — with HID on AND off.
+- **Keyboard mode** (0E8F:1223, interface 0 = report-ID-2 keyboard with 44
+  key-array slots): baseline-subtracted raw-report captures on the keyboard
+  hidraw node show the tab-2 mapped keys for BT-A/B/C/D, FX-L/FX-R, Start
+  (d/f/j/k/c/m/ENTER) with HID **off** (121 novel reports) and with HID **on**
+  (1079 novel reports, redo after a first attempt where the user missed the
+  press window). The constant ~92 reports/s background flood on that node is
+  identical in both states.
+- **Conclusion**: the HID Support byte has no observable behavioral effect in
+  either testable mode; purpose unknown (possibly for the Spixxtxxls
+  accessory). GUI tooltip updated to say so instead of the unverified guess.
+- Device restored to eAcloud, HID off, state verified (`0x0b`→`00`,
+  byte[4]=`00`).
+- Capture tooling lives in `/tmp/opencode/` (`hidpress.py` = phased
+  baseline-subtracted keyboard capture); not committed (session scratch).

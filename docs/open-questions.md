@@ -65,6 +65,17 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   `0x0c` eAcloud ↔ Steam row above). Kernel caveat: `hid_playstation` claims
   `054C:05C4` and unbinds after a failed DS4 probe; workaround in
   [troubleshooting.md](troubleshooting.md#steam-mode-hid_playstation-kills-the-vendor-hidraw).
+- **HID Support byte (`0x06` payload[4]) live-tested** (2027-01-01): toggled
+  0↔1 in eAcloud and keyboard mode with readback verification — **no
+  observable behavioral effect**. eAcloud: same hidraw nodes, identical
+  evdev capabilities (13 joystick buttons + X/Y/Z/RZ/HAT0X/HAT0Y),
+  identical MSC_SCAN + EV_KEY event streams for buttons, knob sweeps
+  ABS_X/ABS_Y 0–255 either way. Keyboard mode (0E8F:1223, interface 0 =
+  report-ID-2 keyboard, 44 key-array slots): both HID on and off, the
+  interface emits the tab-2 mapped keys for every button press (d/f/j/k/c/m/
+  ENTER, baseline-subtracted raw-report capture on the hidraw node). Purpose
+  unknown; the "Spixxtxxls" accessory tooltip guess is unverified. The device
+  was restored to eAcloud, HID off, after testing.
 
 ## Still open
 
