@@ -609,3 +609,20 @@ live-verifies the whole Steam path from Linux.
   Stop is responsive via a threading.Event; window close stops playback. Live
   offscreen smoke test played `alt` (5 reports/1 s) and restored state.
   Docs updated: usage.md, architecture.md, open-questions.md.
+
+## 2027-01-02 — GUI LED Lab polish + new pattern modes
+
+- Added new reusable patterns in `f2pe/leds.py`: `aurora`, `comet`, `chase`,
+  `police`, `fire`, `strobe`, `off` plus `PATTERN_INFO` friendly titles/descriptions
+  and `PATTERN_PRESETS` recommended starting points; CLI/offline tests pick them
+  up automatically.
+- Reworked the LED Lab UI for clarity: controller-mode badge with one-click
+  “Switch to eAcloud” when in another mode, recommended-preset dropdown that
+  fills mode/speed/duration/rate, friendly effect-mode dropdown with live
+  description, speed slider with × value, clearer playback/status row, custom
+  raw report quick presets, All 255/Half/All 0 shortcuts, colour buttons showing
+  hex values, and live 22-byte preview. Controls stay gated to eAcloud and
+  locked during playback; Stop/close restore HID Support safely.
+- Offscreen live tests: instantiated all tabs, preset/mode coupling, custom raw
+  preset preview, played `aurora` at 50 % (5 reports/1 s, HID restored), and
+  verified Stop cancels and restores HID Support. Docs updated: usage.md.

@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog,
     QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QProxyStyle, QPushButton,
-    QRadioButton, QScrollArea, QSpinBox, QStyle, QTabWidget, QVBoxLayout, QWidget,
+    QRadioButton, QScrollArea, QSlider, QSpinBox, QStyle, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from . import core as f2pe  # noqa: E402
@@ -133,6 +133,29 @@ LIGHT_GROUPS = [
     ('fonts', 'Click to setup the Light of Fonts:'),
     ('side', 'Click to setup the Light of Side'),
     ('center', 'Click to setup the Light of Center'),
+]
+
+# LED Lab custom-report quick presets (buttons tuple + 5 RGB triples)
+LED_RAW_PRESETS = [
+    {'name': 'Colour map (test)',
+     'buttons': (255,) * 7, 'side_a': (255, 0, 0), 'side_b': (0, 255, 0),
+     'center1': (0, 0, 255), 'center2': (255, 255, 0), 'fallback': (255, 255, 255)},
+    {'name': 'All white (full)',
+     'buttons': (255,) * 7, 'side_a': (255, 255, 255), 'side_b': (255, 255, 255),
+     'center1': (255, 255, 255), 'center2': (255, 255, 255), 'fallback': (255, 255, 255)},
+    {'name': 'Cyan / Magenta',
+     'buttons': (255,) * 7, 'side_a': (0, 255, 255), 'side_b': (0, 255, 255),
+     'center1': (255, 0, 255), 'center2': (255, 0, 255), 'fallback': (255, 255, 255)},
+    {'name': 'Warm glow',
+     'buttons': (255,) * 7, 'side_a': (255, 120, 20), 'side_b': (255, 90, 0),
+     'center1': (255, 180, 60), 'center2': (255, 140, 30), 'fallback': (255, 120, 20)},
+    {'name': 'Alternating buttons',
+     'buttons': (255, 0, 255, 0, 255, 0, 255),
+     'side_a': (255, 0, 0), 'side_b': (0, 255, 0),
+     'center1': (0, 0, 255), 'center2': (255, 255, 0), 'fallback': (255, 255, 255)},
+    {'name': 'All off (dark)',
+     'buttons': (0,) * 7, 'side_a': (0, 0, 0), 'side_b': (0, 0, 0),
+     'center1': (0, 0, 0), 'center2': (0, 0, 0), 'fallback': (0, 0, 0)},
 ]
 
 # Qt key code -> USB HID keyboard usage (page 0x07), for the key recorder.
@@ -267,17 +290,20 @@ class LedColorButton(QPushButton):
 
     def __init__(self, text, color=(0, 0, 0), on_change=None):
         super().__init__(text)
+        self._label = text
         self.color = tuple(color)
         self._on_change = on_change
-        self.setFixedSize(118, 26)
+        self.setFixedSize(172, 28)
         self.clicked.connect(self._pick)
         self._refresh()
 
     def _refresh(self):
         r, g, b = self.color
+        self.setText('%s  #%02x%02x%02x' % (self._label, r, g, b))
         fg = '#000' if (r * 299 + g * 587 + b * 114) > 150000 else '#fff'
         self.setStyleSheet('background-color: rgb(%d,%d,%d); color: %s;' % (r, g, b, fg))
-        self.setToolTip('RGB(%d, %d, %d) — click to pick' % (r, g, b))
+        self.setToolTip('%s — RGB(%d, %d, %d) #%02x%02x%02x — click to pick'
+                        % (self._label, r, g, b, r, g, b))
 
     def set_color(self, color):
         self.color = tuple(max(0, min(255, int(x))) for x in color)
@@ -1468,132 +1494,308 @@ class MainWindow(QMainWindow):
         w = QWidget()
         outer = QVBoxLayout(w)
         outer.setContentsMargins(0, 0, 0, 0)
+
+        mode_row = QHBoxLayout()
+        mode_row.setContentsMargins(14, 10, 14, 0)
+        self.lbl_led_mode = QLabel('Mode: not connected')
+        self.lbl_led_mode.setStyleSheet('font-weight: bold; color: #888;')
+        self.btn_led_switch_ea = QPushButton('Switch to eAcloud')
+        self.btn_led_switch_ea.setToolTip('Switch the controller to eAcloud Layout '
+                                          '(required for the HID LED endpoint)')
+        self.btn_led_switch_ea.clicked.connect(self._on_led_switch_ea)
+        self.btn_led_switch_ea.setVisible(False)
+        mode_row.addWidget(self.lbl_led_mode)
+        mode_row.addStretch(1)
+        mode_row.addWidget(self.btn_led_switch_ea)
+        outer.addLayout(mode_row)
+
         self.led_notice = QLabel()
         self.led_notice.setWordWrap(True)
         self.led_notice.setStyleSheet('color: #f0d28a; background: #3a3220; padding: 10px; '
                                       'border: 1px solid #6b5a30; border-radius: 4px;')
         self.led_notice.setText(
-            'LED Lab needs <b>eAcloud</b> mode: HID Support LED reports use the '
-            'interface-1 endpoint that only exists in the eAcloud USB descriptor. '
-            'Switch the controller to eAcloud Layout first; controls unlock '
-            'automatically after re-enumeration.')
+            'LED Lab needs the controller in <b>eAcloud Layout</b> mode: the HID '
+            'Support LED endpoint exists only in the eAcloud USB descriptor. '
+            'Switch mode here or with the Mode selector above; controls unlock '
+            'automatically after the controller re-enumerates.')
         self.led_notice.setVisible(False)
+        self.led_notice.setContentsMargins(14, 0, 14, 0)
         outer.addWidget(self.led_notice)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
         page = QWidget()
-        page.setMinimumWidth(760)
+        page.setMinimumWidth(780)
         page.setMaximumWidth(1000)
         lay = QVBoxLayout(page)
-        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setContentsMargins(14, 10, 14, 12)
         lay.setSpacing(10)
 
-        top = QLabel(
-            '<b>LED Lab — temporary HID Support override</b><br>'
-            'Streams 22-byte HID reports to the eAcloud interface-1 endpoint '
-            '(HID Support is enabled temporarily and restored when playback stops). '
-            'The controller auto-reverts to normal lighting ~3 s after reports stop. '
-            'Patterns and raw reports are transient, not saved to lighting settings.')
-        top.setWordWrap(True)
-        lay.addWidget(top)
+        intro = QLabel(
+            'Temporary LED override through the eAcloud HID Support endpoint '
+            '(interface 1, EP 0x03). HID Support is enabled automatically and restored '
+            'when playback stops; the controller also auto-reverts to configured lighting '
+            'about 3 s after reports stop. Nothing here is saved to the lighting settings.')
+        intro.setWordWrap(True)
+        intro.setStyleSheet('color: #aaa;')
+        lay.addWidget(intro)
 
-        timing = QGroupBox('Playback')
-        tg = QGridLayout(timing)
+        eff = QGroupBox('Effect mode')
+        eg = QGridLayout(eff)
+        eg.setColumnStretch(1, 1)
+        self.led_preset = QComboBox()
+        self.led_preset.addItem('Custom settings')
+        for pr in f2pe_leds.PATTERN_PRESETS:
+            self.led_preset.addItem(pr['name'] + '  (recommended)')
+        self.led_preset.setToolTip('Recommended starting point: sets effect mode, speed, '
+                                   'duration and refresh rate in one click')
+        self.led_preset.currentIndexChanged.connect(self._on_led_preset_changed)
+        self.lbl_led_preset_desc = QLabel('Custom: choose an effect mode below and tune the settings.')
+        self.lbl_led_preset_desc.setWordWrap(True)
+        self.lbl_led_preset_desc.setStyleSheet('color: #888;')
+        eg.addWidget(QLabel('Preset:'), 0, 0)
+        eg.addWidget(self.led_preset, 0, 1, 1, 4)
+        eg.addWidget(self.lbl_led_preset_desc, 1, 0, 1, 5)
+
+        self.led_pattern = QComboBox()
+        for key in f2pe_leds.PATTERNS:
+            info = f2pe_leds.PATTERN_INFO[key]
+            self.led_pattern.addItem('%s — %s' % (info['title'], key), key)
+        self.led_pattern.setToolTip('Effect style to stream (use the Preset row above for '
+                                    'recommended combinations)')
+        self.led_pattern.currentIndexChanged.connect(self._on_led_pattern_changed)
+        self.led_pattern_desc = QLabel('')
+        self.led_pattern_desc.setWordWrap(True)
+        self.led_pattern_desc.setStyleSheet('color: #aaa;')
+        eg.addWidget(QLabel('Mode:'), 2, 0)
+        eg.addWidget(self.led_pattern, 2, 1, 1, 4)
+        eg.addWidget(self.led_pattern_desc, 3, 0, 1, 5)
+
+        self.led_speed = QSlider(Qt.Orientation.Horizontal)
+        self.led_speed.setRange(5, 300)
+        self.led_speed.setSingleStep(5)
+        self.led_speed.setPageStep(25)
+        self.led_speed.setValue(100)
+        self.led_speed.setToolTip('Animation speed (5–300 %; 100 % = normal, 25 % = 4× slower)')
+        self.led_speed.valueChanged.connect(self._on_led_speed_changed)
+        self.lbl_led_speed = QLabel('100 % (1.00×)')
+        self.lbl_led_speed.setMinimumWidth(110)
+        eg.addWidget(QLabel('Speed:'), 4, 0)
+        eg.addWidget(self.led_speed, 4, 1, 1, 3)
+        eg.addWidget(self.lbl_led_speed, 4, 4)
+
         self.led_seconds = QSpinBox()
-        self.led_seconds.setRange(1, 600); self.led_seconds.setValue(10)
+        self.led_seconds.setRange(1, 600)
+        self.led_seconds.setValue(10)
         self.led_seconds.setSuffix(' s')
         self.led_seconds.setToolTip('How long to keep sending reports before auto-stop')
         self.led_rate = QSpinBox()
-        self.led_rate.setRange(1, 50); self.led_rate.setValue(10)
+        self.led_rate.setRange(1, 50)
+        self.led_rate.setValue(10)
         self.led_rate.setSuffix(' Hz')
-        self.led_rate.setToolTip('Report refresh rate (10 Hz is smooth; 20–50 Hz for fast patterns)')
-        self.btn_led_stop = QPushButton('Stop')
+        self.led_rate.setToolTip('Report refresh rate: 10 Hz is smooth; 15–25 Hz suits '
+                                 'fast patterns such as strobe or police')
+        self.led_seconds.valueChanged.connect(self._mark_led_custom)
+        self.led_rate.valueChanged.connect(self._mark_led_custom)
+        eg.addWidget(QLabel('Duration:'), 5, 0)
+        eg.addWidget(self.led_seconds, 5, 1)
+        eg.addWidget(QLabel('Rate:'), 5, 2)
+        eg.addWidget(self.led_rate, 5, 3)
+        self.btn_led_play = QPushButton('▶ Play effect')
+        self.btn_led_play.setToolTip('Start the selected effect (eAcloud only)')
+        self.btn_led_play.clicked.connect(self._on_led_play)
+        self.btn_led_stop = QPushButton('■ Stop')
         self.btn_led_stop.setEnabled(False)
         self.btn_led_stop.setToolTip('Stop playback now (HID Support is restored automatically)')
         self.btn_led_stop.clicked.connect(self._on_led_stop)
         self.lbl_led_status = QLabel('Idle')
         self.lbl_led_status.setStyleSheet('color: #888;')
-        tg.addWidget(QLabel('Duration:'), 0, 0)
-        tg.addWidget(self.led_seconds, 0, 1)
-        tg.addWidget(QLabel('Rate:'), 0, 2)
-        tg.addWidget(self.led_rate, 0, 3)
-        tg.addWidget(self.btn_led_stop, 0, 4)
-        tg.addWidget(self.lbl_led_status, 1, 0, 1, 5)
-        tg.setColumnStretch(5, 1)
-        lay.addWidget(timing)
-
-        pat = QGroupBox('Built-in pattern')
-        pg = QGridLayout(pat)
-        self.led_pattern = QComboBox()
-        self.led_pattern.addItems(f2pe_leds.PATTERNS)
-        self.led_pattern.setToolTip('breathe = pulse; wave = moving colours; rainbow = hue cycle; '
-                                    'alt = alternating palette; reactive = buttons/knobs influence LEDs')
-        self.led_speed = QSpinBox()
-        self.led_speed.setRange(5, 500); self.led_speed.setValue(100)
-        self.led_speed.setSingleStep(25); self.led_speed.setSuffix(' %')
-        self.led_speed.setToolTip('Animation speed (25 % = 4× slower, 200 % = 2× faster)')
-        self.btn_led_play = QPushButton('Play pattern')
-        self.btn_led_play.setToolTip('Start the selected pattern (eAcloud only)')
-        self.btn_led_play.clicked.connect(self._on_led_play)
-        pg.addWidget(QLabel('Pattern:'), 0, 0)
-        pg.addWidget(self.led_pattern, 0, 1)
-        pg.addWidget(QLabel('Speed:'), 0, 2)
-        pg.addWidget(self.led_speed, 0, 3)
-        pg.addWidget(self.btn_led_play, 0, 4)
-        pg.setColumnStretch(5, 1)
-        lay.addWidget(pat)
+        eg.addWidget(self.btn_led_play, 6, 0, 1, 2)
+        eg.addWidget(self.btn_led_stop, 6, 2)
+        eg.addWidget(self.lbl_led_status, 6, 3, 1, 2)
+        lay.addWidget(eff)
 
         raw = QGroupBox('Custom raw report')
         rg = QGridLayout(raw)
+        rg.setColumnStretch(1, 1)
+        self.led_custom_preset = QComboBox()
+        self.led_custom_preset.addItem('Custom report')
+        for rp in LED_RAW_PRESETS:
+            self.led_custom_preset.addItem(rp['name'])
+        self.led_custom_preset.setToolTip('Quick-fill the raw report with a useful test/colour preset')
+        self.led_custom_preset.currentIndexChanged.connect(self._on_led_custom_preset_changed)
+        rg.addWidget(QLabel('Quick preset:'), 0, 0)
+        rg.addWidget(self.led_custom_preset, 0, 1, 1, 3)
+        qrow = QHBoxLayout()
+        self.btn_led_all255 = QPushButton('All 255')
+        self.btn_led_half = QPushButton('Half (128)')
+        self.btn_led_all0 = QPushButton('All 0')
+        for b, v in ((self.btn_led_all255, 255), (self.btn_led_half, 128),
+                     (self.btn_led_all0, 0)):
+            b.setToolTip('Set all 7 button brightness values to %d' % v)
+            b.clicked.connect(lambda _c=False, val=v: self._set_led_buttons_all(val))
+            qrow.addWidget(b)
+        qrow.addStretch(1)
+        rg.addLayout(qrow, 0, 4, 1, 4)
+
+        rg.addWidget(QLabel('<b>Button brightness</b> (0–255, scales each configured colour):'),
+                     1, 0, 1, 8)
         self.led_btn_spins = []
         for i, nm in enumerate(f2pe_leds.LED_BUTTONS):
             sp = QSpinBox()
             sp.setRange(0, 255)
             sp.setValue(255)
-            sp.setToolTip('%s LED brightness scalar (0–255; scales its configured colour)' % nm)
-            sp.valueChanged.connect(self._update_led_preview)
-            rg.addWidget(QLabel(nm), i // 4, (i % 4) * 2)
-            rg.addWidget(sp, i // 4, (i % 4) * 2 + 1)
+            sp.setToolTip('%s LED brightness scalar (0–255)' % nm)
+            sp.valueChanged.connect(self._on_led_button_changed)
+            row = 2 + i // 4
+            col = (i % 4) * 2
+            rg.addWidget(QLabel(nm), row, col)
+            rg.addWidget(sp, row, col + 1)
             self.led_btn_spins.append(sp)
+
+        rg.addWidget(QLabel('<b>Zone colours</b> (click a colour to pick RGB):'),
+                     4, 0, 1, 8)
         self.led_color_btns = {}
         color_specs = [
-            ('side_a', 'Side A (left strip)'),
-            ('side_b', 'Side B (right strip)'),
+            ('side_a', 'Side A (left)'),
+            ('side_b', 'Side B (right)'),
             ('center1', 'Center1'),
             ('center2', 'Center2'),
             ('fallback', 'Side fallback'),
         ]
         colors_grid = QGridLayout()
         for i, (key, label) in enumerate(color_specs):
-            btn = LedColorButton(label, (0, 0, 0), self._update_led_preview)
+            btn = LedColorButton(label, (0, 0, 0), self._on_led_color_changed)
             self.led_color_btns[key] = btn
             colors_grid.addWidget(btn, i // 3, i % 3)
-        rg.addLayout(colors_grid, 2, 0, 1, 8)
+        rg.addLayout(colors_grid, 5, 0, 1, 8)
+
         self.lbl_led_preview = QLabel('-')
         self.lbl_led_preview.setFont(QFont('monospace'))
         self.lbl_led_preview.setStyleSheet('color: #888;')
         self.lbl_led_preview.setToolTip('22-byte report that will be sent to interface-1 EP 0x03')
-        self.btn_led_send = QPushButton('Send custom report')
+        self.btn_led_send = QPushButton('▶ Send custom report')
         self.btn_led_send.setToolTip('Send the raw report above (eAcloud only)')
         self.btn_led_send.clicked.connect(self._on_led_send)
-        rg.addWidget(QLabel('Report:'), 3, 0)
-        rg.addWidget(self.lbl_led_preview, 3, 1, 1, 6)
-        rg.addWidget(self.btn_led_send, 3, 7)
+        rg.addWidget(QLabel('Report:'), 6, 0)
+        rg.addWidget(self.lbl_led_preview, 6, 1, 1, 5)
+        rg.addWidget(self.btn_led_send, 6, 6, 1, 2)
         lay.addWidget(raw)
         lay.addStretch(1)
 
         self._led_edit_widgets = [
-            self.led_seconds, self.led_rate, self.led_pattern, self.led_speed,
-            self.btn_led_play, self.btn_led_send, *self.led_btn_spins,
-            *self.led_color_btns.values(),
+            self.led_preset, self.led_pattern, self.led_speed, self.led_seconds,
+            self.led_rate, self.btn_led_play,
+            self.led_custom_preset, self.btn_led_all255, self.btn_led_half,
+            self.btn_led_all0, *self.led_btn_spins, *self.led_color_btns.values(),
+            self.btn_led_send,
         ]
+        self._led_ui_loading = False
         scroll.setWidget(page)
         outer.addWidget(scroll, 1)
         self.led_lab_panel = scroll
+        self._led_update_pattern_desc()
         self._update_led_preview()
         self.tabs.addTab(w, 'LED Lab')
+
+    def _led_update_pattern_desc(self):
+        key = self.led_pattern.currentData()
+        info = f2pe_leds.PATTERN_INFO.get(key, {})
+        self.led_pattern_desc.setText(info.get('desc', ''))
+
+    def _led_update_speed_label(self):
+        v = self.led_speed.value()
+        self.lbl_led_speed.setText('%d %% (%.2f×)' % (v, v / 100.0))
+
+    def _mark_led_custom(self, *_):
+        if self._led_ui_loading:
+            return
+        if self.led_preset.currentIndex() != 0:
+            self._led_ui_loading = True
+            try:
+                self.led_preset.setCurrentIndex(0)
+            finally:
+                self._led_ui_loading = False
+        self.lbl_led_preset_desc.setText('Custom: choose an effect mode and tune the settings.')
+
+    def _on_led_preset_changed(self, idx):
+        if self._led_ui_loading:
+            return
+        if idx <= 0:
+            self.lbl_led_preset_desc.setText(
+                'Custom: choose an effect mode and tune the settings.')
+            return
+        pr = f2pe_leds.PATTERN_PRESETS[idx - 1]
+        self._led_ui_loading = True
+        try:
+            ci = self.led_pattern.findData(pr['pattern'])
+            if ci >= 0:
+                self.led_pattern.setCurrentIndex(ci)
+            self.led_speed.setValue(int(pr['speed']))
+            self.led_seconds.setValue(int(pr['seconds']))
+            self.led_rate.setValue(int(pr['rate']))
+        finally:
+            self._led_ui_loading = False
+        self._led_update_pattern_desc()
+        self._led_update_speed_label()
+        info = f2pe_leds.PATTERN_INFO.get(pr['pattern'], {})
+        self.lbl_led_preset_desc.setText(
+            'Recommended: <b>%s</b> — %s' % (pr['name'], info.get('desc', '')))
+
+    def _on_led_pattern_changed(self, *_):
+        if hasattr(self, 'led_pattern_desc'):
+            self._led_update_pattern_desc()
+        self._mark_led_custom()
+
+    def _on_led_speed_changed(self, *_):
+        if hasattr(self, 'lbl_led_speed'):
+            self._led_update_speed_label()
+        self._mark_led_custom()
+
+    def _mark_led_custom_raw(self):
+        if self._led_ui_loading:
+            return
+        if self.led_custom_preset.currentIndex() != 0:
+            self._led_ui_loading = True
+            try:
+                self.led_custom_preset.setCurrentIndex(0)
+            finally:
+                self._led_ui_loading = False
+
+    def _on_led_custom_preset_changed(self, idx):
+        if self._led_ui_loading:
+            return
+        if idx <= 0:
+            return
+        rp = LED_RAW_PRESETS[idx - 1]
+        self._led_ui_loading = True
+        try:
+            for sp, val in zip(self.led_btn_spins, rp['buttons']):
+                sp.setValue(val)
+            for key in ('side_a', 'side_b', 'center1', 'center2', 'fallback'):
+                self.led_color_btns[key].set_color(rp[key])
+        finally:
+            self._led_ui_loading = False
+        self._update_led_preview()
+
+    def _set_led_buttons_all(self, val):
+        self._led_ui_loading = True
+        try:
+            for sp in self.led_btn_spins:
+                sp.setValue(val)
+        finally:
+            self._led_ui_loading = False
+        self._mark_led_custom_raw()
+        self._update_led_preview()
+
+    def _on_led_button_changed(self, *_):
+        self._mark_led_custom_raw()
+        self._update_led_preview()
+
+    def _on_led_color_changed(self):
+        self._mark_led_custom_raw()
+        self._update_led_preview()
 
     def _led_custom_report(self):
         return f2pe_leds.build_led_report(
@@ -1609,20 +1811,44 @@ class MainWindow(QMainWindow):
         if not hasattr(self, 'lbl_led_preview'):
             return
         try:
-            self.lbl_led_preview.setText(self._led_custom_report().hex())
+            rep = self._led_custom_report()
+            self.lbl_led_preview.setText(rep.hex())
         except Exception as e:  # noqa
             self.lbl_led_preview.setText('invalid: %s' % e)
 
     def _update_led_lab_enabled(self):
         if not hasattr(self, 'led_lab_panel'):
             return
-        ready = bool(self.connected and self.current_mode == 0)
-        self.led_notice.setVisible(bool(self.connected and self.current_mode is not None
-                                        and self.current_mode != 0))
+        mode = self.current_mode
+        connected = bool(self.connected)
+        ready = bool(connected and mode == 0)
+        if not connected:
+            self.lbl_led_mode.setText('Mode: not connected')
+            self.lbl_led_mode.setStyleSheet('font-weight: bold; color: #888;')
+        elif mode == 0:
+            self.lbl_led_mode.setText('Controller mode: eAcloud — HID LED endpoint ready')
+            self.lbl_led_mode.setStyleSheet('font-weight: bold; color: #4caf50;')
+        elif mode is not None and 0 <= mode < len(MODE_NAMES):
+            self.lbl_led_mode.setText('Controller mode: %s — LED Lab needs eAcloud'
+                                      % MODE_NAMES[mode])
+            self.lbl_led_mode.setStyleSheet('font-weight: bold; color: #e6a700;')
+        else:
+            self.lbl_led_mode.setText('Controller mode: unknown')
+            self.lbl_led_mode.setStyleSheet('font-weight: bold; color: #e6a700;')
+        wrong_mode = bool(connected and mode not in (None, 0))
+        self.btn_led_switch_ea.setVisible(wrong_mode)
+        self.btn_led_switch_ea.setEnabled(bool(wrong_mode and not self._led_playing))
+        self.led_notice.setVisible(wrong_mode)
         self.led_lab_panel.setEnabled(ready)
         for wd in self._led_edit_widgets:
             wd.setEnabled(not self._led_playing)
         self.btn_led_stop.setEnabled(bool(ready and self._led_playing))
+
+    def _on_led_switch_ea(self):
+        if self._led_playing or not self.connected:
+            return
+        self.cb_mode.setCurrentIndex(0)
+        self._on_mode_clicked()
 
     def _start_led_playback(self, spec, label):
         if self._led_playing or not self.connected:
@@ -1637,18 +1863,20 @@ class MainWindow(QMainWindow):
         spec['stop'] = stop
         self._update_led_lab_enabled()
         self.lbl_led_status.setText('Starting %s…' % label)
+        self.lbl_led_status.setStyleSheet('color: #aaa;')
         self.log_line('LED Lab: start %s' % label)
         self._submit('led_play', spec, cb=self._on_led_play_done)
 
     def _on_led_play(self):
         if self._led_playing:
             return
+        pattern = self.led_pattern.currentData()
         speed = self.led_speed.value() / 100.0
+        title = f2pe_leds.PATTERN_INFO.get(pattern, {}).get('title', pattern)
         self._start_led_playback(
-            {'kind': 'pattern', 'pattern': self.led_pattern.currentText(),
-             'speed': speed, 'seconds': self.led_seconds.value(),
-             'rate': self.led_rate.value()},
-            'pattern %s' % self.led_pattern.currentText())
+            {'kind': 'pattern', 'pattern': pattern, 'speed': speed,
+             'seconds': self.led_seconds.value(), 'rate': self.led_rate.value()},
+            'effect %s' % title)
 
     def _on_led_send(self):
         if self._led_playing:
@@ -1660,8 +1888,7 @@ class MainWindow(QMainWindow):
             return
         self._start_led_playback(
             {'kind': 'raw', 'report': rep,
-             'seconds': self.led_seconds.value(),
-             'rate': self.led_rate.value()},
+             'seconds': self.led_seconds.value(), 'rate': self.led_rate.value()},
             'custom report')
 
     def _on_led_stop(self):
@@ -1676,9 +1903,10 @@ class MainWindow(QMainWindow):
         self._update_led_lab_enabled()
         if isinstance(res, dict):
             self.lbl_led_status.setText(
-                'Done — %d report(s), %.1f s%s' %
+                'Done — %d report(s), %.1f s%s (HID Support restored)' %
                 (res.get('sent', 0), res.get('elapsed', 0.0),
-                 ' (stopped)' if res.get('stopped') else ''))
+                 ', stopped early' if res.get('stopped') else ''))
+            self.lbl_led_status.setStyleSheet('color: #4caf50;')
             self.log_line('LED Lab: done, sent %d report(s) in %.2f s (HID Support restored)'
                           % (res.get('sent', 0), res.get('elapsed', 0.0)))
 
@@ -1705,6 +1933,7 @@ class MainWindow(QMainWindow):
             self._led_stop = None
             if hasattr(self, 'lbl_led_status'):
                 self.lbl_led_status.setText('Error — see log')
+                self.lbl_led_status.setStyleSheet('color: #e05a5a;')
             self._update_led_lab_enabled()
         if self._reconnecting:
             self._reconnecting = False

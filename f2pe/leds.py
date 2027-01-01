@@ -18,7 +18,49 @@ import time
 
 LED_REPORT_LEN = 22
 LED_BUTTONS = ('BT-A', 'BT-B', 'BT-C', 'BT-D', 'FX-L', 'FX-R', 'Start')
-PATTERNS = ('breathe', 'wave', 'rainbow', 'alt', 'reactive')
+
+# key -> friendly title / description for the GUI (CLI uses the key names).
+PATTERN_INFO = {
+    'breathe': {'title': 'Breathe',
+                'desc': 'Soft pulse across all lights (about 2.4 s per cycle at 100 % speed).'},
+    'wave': {'title': 'Wave',
+             'desc': 'Hue wave moving around the side strips and centre lights; buttons alternate.'},
+    'aurora': {'title': 'Aurora',
+               'desc': 'Slow pastel drift with gentle button breathing.'},
+    'rainbow': {'title': 'Rainbow',
+                'desc': 'Full chromatic hue cycle with phase-shifted zones and pulsing buttons.'},
+    'comet': {'title': 'Comet',
+              'desc': 'A bright colour chases around the four light zones with a soft tail.'},
+    'chase': {'title': 'Chase',
+              'desc': 'Stepped colour chase; one zone and matching button pattern highlight at a time.'},
+    'police': {'title': 'Police',
+               'desc': 'Alternating red/blue side and centre flash with pulsing buttons.'},
+    'fire': {'title': 'Fire',
+             'desc': 'Warm orange/red/yellow flicker; each zone and button shimmers separately.'},
+    'strobe': {'title': 'Strobe',
+               'desc': 'Fast white/pitch-black flash (use at 15–20 Hz).'},
+    'alt': {'title': 'Alternate',
+            'desc': 'Two-colour alternation: palette swaps every ~0.5 s at 100 %.'},
+    'reactive': {'title': 'Reactive Input',
+                 'desc': 'Pressed buttons brighten; knob/QEI values shift the hue and centre touch.'},
+    'off': {'title': 'Off',
+            'desc': 'Send black to all LEDs for the playback duration.'},
+}
+PATTERNS = tuple(PATTERN_INFO.keys())
+
+# Curated starting points shown in the GUI preset dropdown.
+PATTERN_PRESETS = [
+    {'name': 'Calm Breathe', 'pattern': 'breathe', 'speed': 100, 'rate': 10, 'seconds': 12},
+    {'name': 'Ocean Wave', 'pattern': 'wave', 'speed': 100, 'rate': 10, 'seconds': 12},
+    {'name': 'Aurora Drift', 'pattern': 'aurora', 'speed': 100, 'rate': 10, 'seconds': 15},
+    {'name': 'Rainbow Flow', 'pattern': 'rainbow', 'speed': 100, 'rate': 12, 'seconds': 12},
+    {'name': 'Comet Chase', 'pattern': 'comet', 'speed': 100, 'rate': 15, 'seconds': 12},
+    {'name': 'Stepped Chase', 'pattern': 'chase', 'speed': 100, 'rate': 12, 'seconds': 10},
+    {'name': 'Police Flash', 'pattern': 'police', 'speed': 100, 'rate': 15, 'seconds': 8},
+    {'name': 'Campfire', 'pattern': 'fire', 'speed': 100, 'rate': 12, 'seconds': 12},
+    {'name': 'Strobe Alert', 'pattern': 'strobe', 'speed': 100, 'rate': 20, 'seconds': 5},
+    {'name': 'Reactive Input', 'pattern': 'reactive', 'speed': 100, 'rate': 15, 'seconds': 15},
+]
 
 # HID Support lives on eAcloud interface 1 endpoint 0x03 OUT.
 EA_VID = 0x1ccf
@@ -120,6 +162,73 @@ def pattern_report(name, t, poll_payload=None):
             side_a=(0, 255, 0), side_b=(0, 0, 255),
             center1=(255, 255, 0), center2=(255, 0, 0),
             fallback=(255, 255, 255))
+    if name == 'aurora':
+        b = 0.55 + 0.25 * math.sin(2.0 * math.pi * t / 6.0)
+        def pastel(h):
+            return hsv_rgb(h, 0.55, max(0.15, min(1.0, b)))
+        buttons = [int(round(128 + 110 * math.sin(2.0 * math.pi * (t * 0.3 - i / 9.0))))
+                   for i in range(7)]
+        return build_led_report(
+            buttons=buttons,
+            side_a=pastel(t * 18.0), side_b=pastel(t * 18.0 + 70.0),
+            center1=pastel(t * 18.0 + 140.0), center2=pastel(t * 18.0 + 210.0),
+            fallback=pastel(t * 18.0 + 280.0))
+    if name in ('comet', 'chase'):
+        if name == 'comet':
+            pos = (t * 0.8) % 4.0
+            zones = []
+            for i in range(4):
+                d = min((pos - i) % 4.0, (i - pos) % 4.0)
+                bright = max(0.0, 1.0 - d / 1.5)
+                zones.append(hsv_rgb((t * 40.0 + i * 60.0) % 360.0, 1.0,
+                                     0.15 + 0.85 * bright))
+            buttons = [int(round(40 + 215 * max(0.0, 1.0 - abs(pos - (i % 4)) / 2.0)))
+                       for i in range(7)]
+        else:
+            step = int(t * 3.0) % 4
+            palette = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)]
+            zones = []
+            for i in range(4):
+                c = palette[(i + step) % 4]
+                f = 1.0 if i == step else 0.18
+                zones.append(tuple(int(x * f) for x in c))
+            buttons = [255 if (i + step) % 4 == 0 else 48 for i in range(7)]
+        return build_led_report(
+            buttons=buttons,
+            side_a=zones[0], side_b=zones[1],
+            center1=zones[2], center2=zones[3],
+            fallback=(255, 255, 255))
+    if name == 'police':
+        phase = int(t * 4.0) % 2
+        red, blue = (255, 0, 0), (0, 0, 255)
+        side_a, side_b = (red, blue) if phase == 0 else (blue, red)
+        center1, center2 = (red, blue) if phase == 0 else (blue, red)
+        buttons = [255 if i % 2 == phase else 48 for i in range(7)]
+        return build_led_report(
+            buttons=buttons, side_a=side_a, side_b=side_b,
+            center1=center1, center2=center2, fallback=(255, 255, 255))
+    if name == 'fire':
+        def flick(seed):
+            v = (0.58 + 0.24 * math.sin(t * 9.0 + seed)
+                 + 0.14 * math.sin(t * 17.3 + seed * 2.3)
+                 + 0.04 * math.sin(t * 31.1 + seed * 4.1))
+            return max(0.0, min(1.0, v))
+        f1, f2, f3, f4 = (flick(i * 1.7) for i in range(4))
+        return build_led_report(
+            buttons=[int(round(80 + 175 * flick(i * 1.3))) for i in range(7)],
+            side_a=(255, int(55 + 110 * f1), 0),
+            side_b=(255, int(70 + 120 * f2), 0),
+            center1=(255, int(110 + 115 * f3), int(20 + 45 * f3)),
+            center2=(255, int(160 * f4), 30),
+            fallback=(255, 120, 0))
+    if name == 'strobe':
+        on = int(t * 12.0) % 2 == 0
+        z = (255, 255, 255) if on else (0, 0, 0)
+        return build_led_report(
+            buttons=(255,) * 7 if on else (0,) * 7,
+            side_a=z, side_b=z, center1=z, center2=z, fallback=z)
+    if name == 'off':
+        return build_led_report()
     if name == 'reactive':
         pay = bytes(poll_payload) if poll_payload is not None else b'\x00' * 11
         flags = pay[0:7]

@@ -21,7 +21,7 @@ mode switch, and the UI disables when the controller is unplugged.
 | Keyboard | Same compact controller-shaped record buttons, with the VOL-L/VOL-R rotation actions as paired buttons — CCW on the left, CW on the right (7 button buttons + 2 knob pairs = 11 rows); Key 2–4 behind the same toggle, **Knob time** group (Reverse Delay + Hold Time), apply / restore defaults |
 | Steam | PS4 button mapping for the Steam layout: BT-A…BT-D, FX-L, FX-R, START map to PS4 actions (30-item combo), and both knobs run in analog (stick-axis) or digital (rotation-action) mode with reverse; apply / restore defaults. Fields per [layout-blocks.md](layout-blocks.md#tab-3--steam) |
 | Light Setup | 2×2 grid: buttons, fonts ("All 8 lights"), side, center. Each swatch shows a colour bar and opens a colour picker; effect combos sit below each group; Restore default. The side group draws a ~70° V following the controller outline and previews the live side colours |
-| LED Lab | Temporary HID Support LED override (eAcloud only): pattern dropdown (`breathe`/`wave`/`rainbow`/`alt`/`reactive`), speed/duration/rate, 7 button-brightness spinboxes, 5 colour buttons (Side A/B, Center1/2, fallback), live 22-byte report preview, Play/Send/Stop. Auto-enables HID Support and restores it when playback stops; firmware auto-reverts lighting ~3 s after reports stop. Needs the usbfs udev rule (shipped in `udev/99-f2pe.rules`) or write access to the device's `/dev/bus/usb` node |
+| LED Lab | Temporary HID Support LED override (eAcloud only): controller-mode badge + one-click “Switch to eAcloud” when in another mode; **recommended preset** dropdown (Calm Breathe, Ocean Wave, Aurora Drift, Rainbow Flow, Comet Chase, Stepped Chase, Police Flash, Campfire, Strobe Alert, Reactive Input); **effect mode** dropdown (Breathe, Wave, Aurora, Rainbow, Comet, Chase, Police, Fire, Strobe, Alternate, Reactive Input, Off) with live description; speed slider (5–300 %), duration/rate, Play/Stop/status. **Custom raw report** group: quick preset dropdown (colour map, all white, cyan/magenta, warm glow, alternating buttons, all off), 7 brightness spinboxes + All 255/Half/All 0 shortcuts, 5 RGB colour buttons with hex labels (Side A/B, Center1/2, fallback), live 22-byte report preview, Send custom report. Auto-enables HID Support and restores it on stop/error/close; firmware auto-reverts lighting ~3 s after reports stop. Needs the usbfs udev rule (shipped in `udev/99-f2pe.rules`) or write access to the device's `/dev/bus/usb` node |
 | Firmware | Preview a `.skystar` (or raw `.bin`) offline, then flash with explicit confirmation and progress |
 
 - Gameplay tabs (Keyboard && Mouse / Keyboard / Steam) are editable only when
@@ -51,7 +51,7 @@ f2pe mode eacloud|km|keyboard|steam  # switch mode (the device reboots)
 f2pe edit 250                       # Bulbs Effect time in ms (op 0x14, readback-verified)
 f2pe restore                        # restore defaults
 f2pe leds raw --buttons 255,0,255,0,255,0,255 --side-a 255,0,0 --side-b 0,255,0 --center1 0,0,255 --center2 255,255,0 --fallback 255,255,255 --seconds 2
-f2pe leds play breathe --seconds 8  # also: wave, rainbow, alt, reactive; --speed 0.25 = slower
+f2pe leds play breathe --seconds 8  # also: wave, aurora, rainbow, comet, chase, police, fire, strobe, alt, reactive, off; --speed 0.25 = slower
 f2pe leds raw --buttons 255,0,0,0,0,0,0 --dry-run   # preview the 22-byte report offline
 f2pe get 18 [hex]                   # raw GET
 f2pe set <op> <hex>                 # raw SET — see the warning below
