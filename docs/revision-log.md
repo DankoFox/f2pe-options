@@ -306,3 +306,6 @@ live-verifies the whole Steam path from Linux.
   (`_on_bulbs_toggled` syncs it on every toggle and on read-all populate).
   Unticked, it is grayed out but still shows the loaded `0x15` value.
 - Docs updated: usage.md (Globe panel row).
+
+- **GUI polish**: the Bulbs Effect time spinbox shows the bare number; the
+  "ms" unit is a plain label beside it, outside the input box.

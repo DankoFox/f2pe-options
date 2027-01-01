@@ -673,7 +673,6 @@ class MainWindow(QMainWindow):
         self.sp_bright = QSpinBox(); self.sp_bright.setRange(0, 100); self.sp_bright.setSuffix(' %')
         self.sp_bulb_time = QSpinBox()
         self.sp_bulb_time.setRange(50, 5000)
-        self.sp_bulb_time.setSuffix(' ms')
         self.sp_bulb_time.setSingleStep(50)
         self.cb_hid = QCheckBox('HID Support')
         self.sp_deb = QSpinBox(); self.sp_deb.setRange(0, 30); self.sp_deb.setSuffix(' ms')
@@ -707,9 +706,17 @@ class MainWindow(QMainWindow):
         # Two-column compact grid: checkboxes carry their own label (no duplicate);
         # right column = label + control; last row spans the full width.
         # The bulbs time spinbox shares the checkbox's entry: enabled only while
-        # Bulbs Effect is ticked (synced by _on_bulbs_toggled).
+        # Bulbs Effect is ticked (synced by _on_bulbs_toggled). Unit sits outside.
+        bulb_row = QHBoxLayout()
+        bulb_row.setContentsMargins(0, 0, 0, 0)
+        bulb_row.addWidget(self.sp_bulb_time)
+        lbl_ms = QLabel('ms')
+        lbl_ms.setToolTip(tips[self.sp_bulb_time])
+        bulb_row.addWidget(lbl_ms)
+        bulb_w = QWidget()
+        bulb_w.setLayout(bulb_row)
         grid.addWidget(self.cb_bulbs, 0, 0)
-        grid.addWidget(self.sp_bulb_time, 0, 1)
+        grid.addWidget(bulb_w, 0, 1)
         add_labeled(0, 2, 'Brightness', self.sp_bright, tips[self.sp_bright])
         grid.addWidget(self.cb_hid, 1, 0, 1, 2)
         add_labeled(1, 2, 'Debounce Time', self.sp_deb, tips[self.sp_deb])
