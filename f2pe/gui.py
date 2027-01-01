@@ -783,9 +783,17 @@ class MainWindow(QMainWindow):
         lay.addWidget(help_lbl)
         g = QGroupBox(title + ' — key mapping (each slot is a key; up to 4 held together)')
         grid = QGridLayout(g)
+        extra_toggle = QCheckBox('Show extra key slots (Key 2–4)')
+        extra_toggle.setToolTip('Unhide the Key 2/3/4 columns — up to 4 keys can be '
+                                 'sent together when a button is held')
+        lay.addWidget(extra_toggle)
+        extra_widgets = []
         for c, h in enumerate(['Controller button', 'Key 1 (main)', 'Key 2', 'Key 3',
                                'Key 4', 'Record', 'Will send']):
-            grid.addWidget(QLabel('<b>%s</b>' % h), 0, c)
+            lab = QLabel('<b>%s</b>' % h)
+            grid.addWidget(lab, 0, c)
+            if 2 <= c <= 4:
+                extra_widgets.append(lab)
         self._preview_lbls = getattr(self, '_preview_lbls', {})
         previews = self._preview_lbls.setdefault(tab, [])
         spins = []
@@ -798,6 +806,8 @@ class MainWindow(QMainWindow):
                     cb.addItem(label, code)
                 cb.setToolTip('%s — key %d' % (nm, k + 1))
                 grid.addWidget(cb, i + 1, 1 + k)
+                if k >= 1:
+                    extra_widgets.append(cb)
                 row.append(cb)
             b_rec = QPushButton('Record…')
             b_rec.setToolTip('Press a real key combination to fill this row')
@@ -813,6 +823,10 @@ class MainWindow(QMainWindow):
                     lambda _=False, rr=row, p=pv, t=tab:
                     self._on_row_key_edit(rr, p, t))
             spins.append(row)
+        for wdg in extra_widgets:
+            wdg.setVisible(False)
+        extra_toggle.toggled.connect(
+            lambda on, ws=tuple(extra_widgets): [wdg.setVisible(on) for wdg in ws])
         lay.addWidget(g)
         self.layout_widgets = getattr(self, 'layout_widgets', {})
         knobs = None

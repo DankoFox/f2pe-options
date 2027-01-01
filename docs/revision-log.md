@@ -334,3 +334,9 @@ live-verifies the whole Steam path from Linux.
   byte[4]=`00`).
 - Capture tooling lives in `/tmp/opencode/` (`hidpress.py` = phased
   baseline-subtracted keyboard capture); not committed (session scratch).
+
+- **GUI polish**: Key 2/3/4 combo columns in the Keyboard & Mouse and Keyboard
+  tabs are now tucked behind a "Show extra key slots (Key 2–4)" toggle,
+  hidden by default — the main use is Key 1 (main) + Record. Hidden slots
+  still load/save/round-trip unchanged; the "Will send" preview keeps showing
+  every key in the row. Docs: usage.md tab rows.
