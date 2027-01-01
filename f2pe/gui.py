@@ -681,10 +681,12 @@ class MainWindow(QMainWindow):
         self.cb_sens = QComboBox(); self.cb_sens.addItems(f2pe.SENSITIVITY_NAMES)
         self.cb_kd = QComboBox(); self.cb_kd.addItems(f2pe.KB_DEBOUNCE_NAMES)
         tips = {
-            self.cb_bulbs: 'Button bulb glow/flash effect',
+            self.cb_bulbs: 'Button bulb glow/flash effect — tick to enable, then set '
+                           'the time beside it',
             self.sp_bright: 'Button bulb brightness, 0–100',
-            self.sp_bulb_time: 'Bulbs Effect (breath) time in ms — opcode 0x14 SET / '
-                                '0x15 GET (device default 500)',
+            self.sp_bulb_time: 'Bulbs Effect (breath) time in ms — editable only while '
+                                'Bulbs Effect is ticked. Opcode 0x14 SET / 0x15 GET '
+                                '(device default 500)',
             self.cb_hid: 'HID support for Spixxtxxls',
             self.sp_deb: 'Key debounce time in ms',
             self.cb_kd: 'Knob (KD) debounce — raise to 4–5 ms if a knob is erratic',
@@ -704,17 +706,19 @@ class MainWindow(QMainWindow):
 
         # Two-column compact grid: checkboxes carry their own label (no duplicate);
         # right column = label + control; last row spans the full width.
-        grid.addWidget(self.cb_bulbs, 0, 0, 1, 2)
+        # The bulbs time spinbox shares the checkbox's entry: enabled only while
+        # Bulbs Effect is ticked (synced by _on_bulbs_toggled).
+        grid.addWidget(self.cb_bulbs, 0, 0)
+        grid.addWidget(self.sp_bulb_time, 0, 1)
         add_labeled(0, 2, 'Brightness', self.sp_bright, tips[self.sp_bright])
-        add_labeled(0, 4, 'Bulbs Effect time', self.sp_bulb_time, tips[self.sp_bulb_time])
         grid.addWidget(self.cb_hid, 1, 0, 1, 2)
         add_labeled(1, 2, 'Debounce Time', self.sp_deb, tips[self.sp_deb])
         add_labeled(2, 0, 'Keyboard Debounce (KD)', self.cb_kd, tips[self.cb_kd])
         add_labeled(2, 2, 'Sensitivity', self.cb_sens, tips[self.cb_sens])
-        grid.addWidget(self.cb_anti, 3, 0, 1, 6)
+        grid.addWidget(self.cb_anti, 3, 0, 1, 4)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
-        grid.setColumnStretch(5, 1)
+        self.sp_bulb_time.setEnabled(self.cb_bulbs.isChecked())
         lay.addWidget(g1)
 
         g2 = QGroupBox('Other device blocks (read-only)')
@@ -743,6 +747,7 @@ class MainWindow(QMainWindow):
                         (self.cb_kd, 'currentIndexChanged')]:
             getattr(wd, sig).connect(self._on_state_edit)
         self.sp_bulb_time.valueChanged.connect(self._on_bulb_time_edit)
+        self.cb_bulbs.stateChanged.connect(self._on_bulbs_toggled)
 
         self.globe_panel = w
         return w
@@ -1365,6 +1370,10 @@ class MainWindow(QMainWindow):
                                             self.sp_bulb_time.maximum()))
         finally:
             self.loading = False
+
+    def _on_bulbs_toggled(self, *_):
+        # time spinbox accepts input only while the effect itself is enabled
+        self.sp_bulb_time.setEnabled(self.cb_bulbs.isChecked())
 
     def _on_bulb_time_edit(self, *_):
         if self.loading or self.bulb_time is None:

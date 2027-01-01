@@ -298,3 +298,11 @@ live-verifies the whole Steam path from Linux.
   `edit 500` restored, verified.
 - Docs updated: usage.md (Globe panel row, `edit` row/example),
   architecture.md (API table: edit-field helpers).
+
+## 2027-01-01 — GUI: Bulbs Effect time gated by the Bulbs Effect tick
+
+- The time spinbox now shares the checkbox's grid entry (checkbox + spinbox
+  side by side) and is **enabled only while Bulbs Effect is ticked**
+  (`_on_bulbs_toggled` syncs it on every toggle and on read-all populate).
+  Unticked, it is grayed out but still shows the loaded `0x15` value.
+- Docs updated: usage.md (Globe panel row).

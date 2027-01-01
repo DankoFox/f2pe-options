@@ -16,7 +16,7 @@ mode switch, and the UI disables when the controller is unplugged.
 
 | tab | what it does |
 |---|---|
-| *(Globe setup panel)* | Always visible because it applies to every mode: Bulbs Effect, Brightness, Bulbs Effect time (ms, op 0x14/0x15), HID Support, Debounce Time, KD Debounce, Sensitivity, FX-R+FX-L+START anti-accidental touch — applied on change with readback verification |
+| *(Globe setup panel)* | Always visible because it applies to every mode: Bulbs Effect (tick to enable — the time-in-ms spinbox beside it unlocks for input, op 0x14/0x15), Brightness, HID Support, Debounce Time, KD Debounce, Sensitivity, FX-R+FX-L+START anti-accidental touch — applied on change with readback verification |
 | Keyboard && Mouse | Key mapping per button (up to 4 simultaneous keys: Key 1 main + Keys 2–4, readable key-name pickers), **Record…** captures a real key combination, VOL-L/VOL-R axis + reverse; apply / restore defaults |
 | Keyboard | Key mapping for the keyboard-only layout (7 buttons + 4 knob-rotation actions VOL-L/VOL-R CW/CCW, key-name pickers), **Knob time** group (Reverse Delay + Hold Time), Record… capture, apply / restore defaults |
 | Steam | PS4 button mapping for the Steam layout: BT-A…BT-D, FX-L, FX-R, START map to PS4 actions (30-item combo), and both knobs run in analog (stick-axis) or digital (rotation-action) mode with reverse; apply / restore defaults. Fields per [layout-blocks.md](layout-blocks.md#tab-3--steam) |
