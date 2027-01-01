@@ -14,6 +14,7 @@ import colorsys
 import os
 import queue
 import sys
+import threading
 import time
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
@@ -27,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import core as f2pe  # noqa: E402
+from . import leds as f2pe_leds  # noqa: E402
 
 
 class _FastTooltipStyle(QProxyStyle):
@@ -260,6 +262,35 @@ class KeyCaptureDialog(QDialog):
 
 
 # ------------------------------------------------------------------ worker
+class LedColorButton(QPushButton):
+    """Small colour button for the LED Lab (click -> QColorDialog)."""
+
+    def __init__(self, text, color=(0, 0, 0), on_change=None):
+        super().__init__(text)
+        self.color = tuple(color)
+        self._on_change = on_change
+        self.setFixedSize(118, 26)
+        self.clicked.connect(self._pick)
+        self._refresh()
+
+    def _refresh(self):
+        r, g, b = self.color
+        fg = '#000' if (r * 299 + g * 587 + b * 114) > 150000 else '#fff'
+        self.setStyleSheet('background-color: rgb(%d,%d,%d); color: %s;' % (r, g, b, fg))
+        self.setToolTip('RGB(%d, %d, %d) — click to pick' % (r, g, b))
+
+    def set_color(self, color):
+        self.color = tuple(max(0, min(255, int(x))) for x in color)
+        self._refresh()
+        if self._on_change:
+            self._on_change()
+
+    def _pick(self):
+        col = QColorDialog.getColor(QColor(*self.color), self, 'LED colour')
+        if col.isValid():
+            self.set_color((col.red(), col.green(), col.blue()))
+
+
 class DeviceWorker(QThread):
     done = Signal(int, object)
     failed = Signal(int, str)
@@ -455,6 +486,79 @@ class DeviceWorker(QThread):
         self._fw_cache[key] = res
         return res
 
+    def op_led_play(self, spec):
+        """Run a temporary HID Support LED override (LED Lab)."""
+        dev = self._ensure_dev()
+        mode = dev.get(0x0b, b'')
+        if mode != b'\x00':
+            raise RuntimeError(
+                'LED Lab requires eAcloud mode (0x0b=%s); switch with the mode '
+                'selector first' % (mode.hex() or '?'))
+        transport = f2pe_leds.LedTransport()
+        transport.open()
+        prev_hid = None
+        try:
+            raw = dev.get(0x06, b'\x00')
+            if len(raw) != 14:
+                raise RuntimeError('unexpected state len %d' % len(raw))
+            prev_hid = raw[4]
+            if prev_hid != 1:
+                st = f2pe.parse_state(raw)
+                st['hid_support'] = 1
+                dev.set(0x06, f2pe.build_state(st))
+                if dev.get(0x06, b'\x00')[4:5] != b'\x01':
+                    raise RuntimeError('HID Support readback mismatch')
+            stop = spec.get('stop')
+            rate = float(spec.get('rate', 10.0))
+            seconds = float(spec.get('seconds', 10.0))
+            kind = spec.get('kind', 'pattern')
+            pattern = spec.get('pattern')
+            speed = float(spec.get('speed', 1.0))
+            report = spec.get('report')
+            if report is not None and len(bytes(report)) != f2pe_leds.LED_REPORT_LEN:
+                raise RuntimeError('LED report must be %d bytes' % f2pe_leds.LED_REPORT_LEN)
+            t0 = time.monotonic()
+            sent = 0
+            seq = 0
+            while True:
+                if stop is not None and stop.is_set():
+                    break
+                t = time.monotonic() - t0
+                if seconds > 0 and t >= seconds:
+                    break
+                poll = None
+                if kind == 'pattern' and pattern == 'reactive':
+                    try:
+                        op, _, pay = f2pe.parse_frame(dev.poll(seq & 0xff))
+                        if op == 0x10 and len(pay) >= 11:
+                            poll = pay
+                    except Exception:
+                        pass
+                    seq += 1
+                rep = (bytes(report) if kind == 'raw'
+                       else f2pe_leds.pattern_report(pattern, t * speed, poll))
+                transport.send(rep)
+                sent += 1
+                delay = t0 + sent / rate - time.monotonic()
+                if delay > 0:
+                    if stop is not None and stop.wait(delay):
+                        break
+                    if stop is None:
+                        time.sleep(delay)
+            return {'sent': sent, 'elapsed': time.monotonic() - t0,
+                    'prev_hid': prev_hid, 'stopped': bool(stop and stop.is_set())}
+        finally:
+            if prev_hid is not None and prev_hid != 1:
+                try:
+                    cur = dev.get(0x06, b'\x00')
+                    if len(cur) == 14:
+                        st = f2pe.parse_state(cur)
+                        st['hid_support'] = prev_hid
+                        dev.set(0x06, f2pe.build_state(st))
+                except Exception:
+                    pass
+            transport.close()
+
     def op_flash(self, path, force):
         info, img = f2pe.load_firmware(path)
         frames = list(f2pe.flash_frames(img))
@@ -584,6 +688,9 @@ class MainWindow(QMainWindow):
         self.pending_state = False
         self.flashing = False
         self.connected = False          # vendor channel open + populated
+        self.current_mode = None         # resolved mode index (0 = eAcloud)
+        self._led_playing = False
+        self._led_stop = None
         self._reconnecting = False       # true during mode switch / flash (skip auto-close)
         self._silent = set()             # rids whose failure must not pop a dialog
         self.worker = DeviceWorker()
@@ -645,6 +752,7 @@ class MainWindow(QMainWindow):
         self._build_tab_layout(2)
         self._build_tab_steam()
         self._build_tab_light()
+        self._build_tab_led_lab()
         self._build_tab_firmware()
 
         self.log = QPlainTextEdit()
@@ -1355,6 +1463,225 @@ class MainWindow(QMainWindow):
         lay.addStretch(1)
         self.tabs.addTab(w, 'Firmware')
 
+    def _build_tab_led_lab(self):
+        """LED Lab: temporary HID Support direct LED override (eAcloud only)."""
+        w = QWidget()
+        outer = QVBoxLayout(w)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.led_notice = QLabel()
+        self.led_notice.setWordWrap(True)
+        self.led_notice.setStyleSheet('color: #f0d28a; background: #3a3220; padding: 10px; '
+                                      'border: 1px solid #6b5a30; border-radius: 4px;')
+        self.led_notice.setText(
+            'LED Lab needs <b>eAcloud</b> mode: HID Support LED reports use the '
+            'interface-1 endpoint that only exists in the eAcloud USB descriptor. '
+            'Switch the controller to eAcloud Layout first; controls unlock '
+            'automatically after re-enumeration.')
+        self.led_notice.setVisible(False)
+        outer.addWidget(self.led_notice)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
+        page = QWidget()
+        page.setMinimumWidth(760)
+        page.setMaximumWidth(1000)
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(10)
+
+        top = QLabel(
+            '<b>LED Lab — temporary HID Support override</b><br>'
+            'Streams 22-byte HID reports to the eAcloud interface-1 endpoint '
+            '(HID Support is enabled temporarily and restored when playback stops). '
+            'The controller auto-reverts to normal lighting ~3 s after reports stop. '
+            'Patterns and raw reports are transient, not saved to lighting settings.')
+        top.setWordWrap(True)
+        lay.addWidget(top)
+
+        timing = QGroupBox('Playback')
+        tg = QGridLayout(timing)
+        self.led_seconds = QSpinBox()
+        self.led_seconds.setRange(1, 600); self.led_seconds.setValue(10)
+        self.led_seconds.setSuffix(' s')
+        self.led_seconds.setToolTip('How long to keep sending reports before auto-stop')
+        self.led_rate = QSpinBox()
+        self.led_rate.setRange(1, 50); self.led_rate.setValue(10)
+        self.led_rate.setSuffix(' Hz')
+        self.led_rate.setToolTip('Report refresh rate (10 Hz is smooth; 20–50 Hz for fast patterns)')
+        self.btn_led_stop = QPushButton('Stop')
+        self.btn_led_stop.setEnabled(False)
+        self.btn_led_stop.setToolTip('Stop playback now (HID Support is restored automatically)')
+        self.btn_led_stop.clicked.connect(self._on_led_stop)
+        self.lbl_led_status = QLabel('Idle')
+        self.lbl_led_status.setStyleSheet('color: #888;')
+        tg.addWidget(QLabel('Duration:'), 0, 0)
+        tg.addWidget(self.led_seconds, 0, 1)
+        tg.addWidget(QLabel('Rate:'), 0, 2)
+        tg.addWidget(self.led_rate, 0, 3)
+        tg.addWidget(self.btn_led_stop, 0, 4)
+        tg.addWidget(self.lbl_led_status, 1, 0, 1, 5)
+        tg.setColumnStretch(5, 1)
+        lay.addWidget(timing)
+
+        pat = QGroupBox('Built-in pattern')
+        pg = QGridLayout(pat)
+        self.led_pattern = QComboBox()
+        self.led_pattern.addItems(f2pe_leds.PATTERNS)
+        self.led_pattern.setToolTip('breathe = pulse; wave = moving colours; rainbow = hue cycle; '
+                                    'alt = alternating palette; reactive = buttons/knobs influence LEDs')
+        self.led_speed = QSpinBox()
+        self.led_speed.setRange(5, 500); self.led_speed.setValue(100)
+        self.led_speed.setSingleStep(25); self.led_speed.setSuffix(' %')
+        self.led_speed.setToolTip('Animation speed (25 % = 4× slower, 200 % = 2× faster)')
+        self.btn_led_play = QPushButton('Play pattern')
+        self.btn_led_play.setToolTip('Start the selected pattern (eAcloud only)')
+        self.btn_led_play.clicked.connect(self._on_led_play)
+        pg.addWidget(QLabel('Pattern:'), 0, 0)
+        pg.addWidget(self.led_pattern, 0, 1)
+        pg.addWidget(QLabel('Speed:'), 0, 2)
+        pg.addWidget(self.led_speed, 0, 3)
+        pg.addWidget(self.btn_led_play, 0, 4)
+        pg.setColumnStretch(5, 1)
+        lay.addWidget(pat)
+
+        raw = QGroupBox('Custom raw report')
+        rg = QGridLayout(raw)
+        self.led_btn_spins = []
+        for i, nm in enumerate(f2pe_leds.LED_BUTTONS):
+            sp = QSpinBox()
+            sp.setRange(0, 255)
+            sp.setValue(255)
+            sp.setToolTip('%s LED brightness scalar (0–255; scales its configured colour)' % nm)
+            sp.valueChanged.connect(self._update_led_preview)
+            rg.addWidget(QLabel(nm), i // 4, (i % 4) * 2)
+            rg.addWidget(sp, i // 4, (i % 4) * 2 + 1)
+            self.led_btn_spins.append(sp)
+        self.led_color_btns = {}
+        color_specs = [
+            ('side_a', 'Side A (left strip)'),
+            ('side_b', 'Side B (right strip)'),
+            ('center1', 'Center1'),
+            ('center2', 'Center2'),
+            ('fallback', 'Side fallback'),
+        ]
+        colors_grid = QGridLayout()
+        for i, (key, label) in enumerate(color_specs):
+            btn = LedColorButton(label, (0, 0, 0), self._update_led_preview)
+            self.led_color_btns[key] = btn
+            colors_grid.addWidget(btn, i // 3, i % 3)
+        rg.addLayout(colors_grid, 2, 0, 1, 8)
+        self.lbl_led_preview = QLabel('-')
+        self.lbl_led_preview.setFont(QFont('monospace'))
+        self.lbl_led_preview.setStyleSheet('color: #888;')
+        self.lbl_led_preview.setToolTip('22-byte report that will be sent to interface-1 EP 0x03')
+        self.btn_led_send = QPushButton('Send custom report')
+        self.btn_led_send.setToolTip('Send the raw report above (eAcloud only)')
+        self.btn_led_send.clicked.connect(self._on_led_send)
+        rg.addWidget(QLabel('Report:'), 3, 0)
+        rg.addWidget(self.lbl_led_preview, 3, 1, 1, 6)
+        rg.addWidget(self.btn_led_send, 3, 7)
+        lay.addWidget(raw)
+        lay.addStretch(1)
+
+        self._led_edit_widgets = [
+            self.led_seconds, self.led_rate, self.led_pattern, self.led_speed,
+            self.btn_led_play, self.btn_led_send, *self.led_btn_spins,
+            *self.led_color_btns.values(),
+        ]
+        scroll.setWidget(page)
+        outer.addWidget(scroll, 1)
+        self.led_lab_panel = scroll
+        self._update_led_preview()
+        self.tabs.addTab(w, 'LED Lab')
+
+    def _led_custom_report(self):
+        return f2pe_leds.build_led_report(
+            buttons=tuple(sp.value() for sp in self.led_btn_spins),
+            side_a=self.led_color_btns['side_a'].color,
+            side_b=self.led_color_btns['side_b'].color,
+            center1=self.led_color_btns['center1'].color,
+            center2=self.led_color_btns['center2'].color,
+            fallback=self.led_color_btns['fallback'].color,
+        )
+
+    def _update_led_preview(self, *_):
+        if not hasattr(self, 'lbl_led_preview'):
+            return
+        try:
+            self.lbl_led_preview.setText(self._led_custom_report().hex())
+        except Exception as e:  # noqa
+            self.lbl_led_preview.setText('invalid: %s' % e)
+
+    def _update_led_lab_enabled(self):
+        if not hasattr(self, 'led_lab_panel'):
+            return
+        ready = bool(self.connected and self.current_mode == 0)
+        self.led_notice.setVisible(bool(self.connected and self.current_mode is not None
+                                        and self.current_mode != 0))
+        self.led_lab_panel.setEnabled(ready)
+        for wd in self._led_edit_widgets:
+            wd.setEnabled(not self._led_playing)
+        self.btn_led_stop.setEnabled(bool(ready and self._led_playing))
+
+    def _start_led_playback(self, spec, label):
+        if self._led_playing or not self.connected:
+            return
+        if self.current_mode != 0:
+            QMessageBox.warning(self, 'LED Lab', 'LED Lab requires eAcloud mode.')
+            return
+        stop = threading.Event()
+        self._led_stop = stop
+        self._led_playing = True
+        spec = dict(spec)
+        spec['stop'] = stop
+        self._update_led_lab_enabled()
+        self.lbl_led_status.setText('Starting %s…' % label)
+        self.log_line('LED Lab: start %s' % label)
+        self._submit('led_play', spec, cb=self._on_led_play_done)
+
+    def _on_led_play(self):
+        if self._led_playing:
+            return
+        speed = self.led_speed.value() / 100.0
+        self._start_led_playback(
+            {'kind': 'pattern', 'pattern': self.led_pattern.currentText(),
+             'speed': speed, 'seconds': self.led_seconds.value(),
+             'rate': self.led_rate.value()},
+            'pattern %s' % self.led_pattern.currentText())
+
+    def _on_led_send(self):
+        if self._led_playing:
+            return
+        try:
+            rep = self._led_custom_report()
+        except Exception as e:  # noqa
+            QMessageBox.warning(self, 'LED Lab', str(e))
+            return
+        self._start_led_playback(
+            {'kind': 'raw', 'report': rep,
+             'seconds': self.led_seconds.value(),
+             'rate': self.led_rate.value()},
+            'custom report')
+
+    def _on_led_stop(self):
+        if self._led_stop is not None:
+            self._led_stop.set()
+            self.lbl_led_status.setText('Stopping…')
+            self.btn_led_stop.setEnabled(False)
+
+    def _on_led_play_done(self, res):
+        self._led_playing = False
+        self._led_stop = None
+        self._update_led_lab_enabled()
+        if isinstance(res, dict):
+            self.lbl_led_status.setText(
+                'Done — %d report(s), %.1f s%s' %
+                (res.get('sent', 0), res.get('elapsed', 0.0),
+                 ' (stopped)' if res.get('stopped') else ''))
+            self.log_line('LED Lab: done, sent %d report(s) in %.2f s (HID Support restored)'
+                          % (res.get('sent', 0), res.get('elapsed', 0.0)))
+
     # ---------- worker plumbing
     def _submit(self, name, *args, cb=None, silent=False, **kw):
         rid = self.worker.submit(name, cb, *args, **kw)
@@ -1373,6 +1700,12 @@ class MainWindow(QMainWindow):
         self._silent.discard(rid)
         cb = self.worker._cbs.pop(rid, None)
         self.log_line('ERROR: ' + msg)
+        if self._led_playing:
+            self._led_playing = False
+            self._led_stop = None
+            if hasattr(self, 'lbl_led_status'):
+                self.lbl_led_status.setText('Error — see log')
+            self._update_led_lab_enabled()
         if self._reconnecting:
             self._reconnecting = False
         if self.flashing:
@@ -1390,6 +1723,7 @@ class MainWindow(QMainWindow):
         self.cb_mode.setEnabled(enabled)
         self.btn_mode.setEnabled(enabled)
         self.btn_read.setEnabled(True)  # always allow a manual retry
+        self._update_led_lab_enabled()
 
     def _update_mode_gating(self, mode):
         """Enable only the gameplay tab matching the controller's current mode.
@@ -1405,7 +1739,7 @@ class MainWindow(QMainWindow):
     def _poll_detect(self):
         """Periodically watch the USB bus: auto-connect on plug-in, disable the
         UI on unplug, and re-read when the controller changes mode."""
-        if self.flashing or self._reconnecting:
+        if self.flashing or self._reconnecting or self._led_playing:
             return
         try:
             path, vid, pid, product = f2pe.find_vendor_hidraw_info()
@@ -1458,7 +1792,9 @@ class MainWindow(QMainWindow):
         self.lbl_18.setText(b['v18'].hex() or '-')
         if mode is not None and 0 <= mode < len(f2pe.MODE_NAMES):
             self.cb_mode.setCurrentIndex(mode)
+        self.current_mode = mode
         self._update_mode_gating(mode)
+        self._update_led_lab_enabled()
         self.log_line('read all: version=%s state=%s  mode=%s%s'
                       % (self.version, b['state'].hex(), mode_name, idtxt))
         if b.get('reconnected') is False:
@@ -1895,6 +2231,8 @@ class MainWindow(QMainWindow):
         self.lbl_flash_stage.setText(('Done' if ok else 'FAILED: ' + msg))
 
     def closeEvent(self, ev):
+        if self._led_stop is not None:
+            self._led_stop.set()
         self.worker.shutdown()
         self.worker.wait(3000)
         super().closeEvent(ev)

@@ -10,7 +10,7 @@ CLI commands, and never run the vendor Windows app at the same time.
 ## GUI (`f2pe-gui`)
 
 Layout: status bar (coloured status dot + **Read all**) → persistent **Mode**
-selector → persistent **Globe setup** panel → five tabs → activity log with
+selector → persistent **Globe setup** panel → six tabs → activity log with
 **Clear**. The controller is auto-detected, the GUI auto-reconnects after a
 mode switch, and the UI disables when the controller is unplugged.
 
@@ -21,6 +21,7 @@ mode switch, and the UI disables when the controller is unplugged.
 | Keyboard | Same compact controller-shaped record buttons, with the VOL-L/VOL-R rotation actions as paired buttons — CCW on the left, CW on the right (7 button buttons + 2 knob pairs = 11 rows); Key 2–4 behind the same toggle, **Knob time** group (Reverse Delay + Hold Time), apply / restore defaults |
 | Steam | PS4 button mapping for the Steam layout: BT-A…BT-D, FX-L, FX-R, START map to PS4 actions (30-item combo), and both knobs run in analog (stick-axis) or digital (rotation-action) mode with reverse; apply / restore defaults. Fields per [layout-blocks.md](layout-blocks.md#tab-3--steam) |
 | Light Setup | 2×2 grid: buttons, fonts ("All 8 lights"), side, center. Each swatch shows a colour bar and opens a colour picker; effect combos sit below each group; Restore default. The side group draws a ~70° V following the controller outline and previews the live side colours |
+| LED Lab | Temporary HID Support LED override (eAcloud only): pattern dropdown (`breathe`/`wave`/`rainbow`/`alt`/`reactive`), speed/duration/rate, 7 button-brightness spinboxes, 5 colour buttons (Side A/B, Center1/2, fallback), live 22-byte report preview, Play/Send/Stop. Auto-enables HID Support and restores it when playback stops; firmware auto-reverts lighting ~3 s after reports stop. Needs the usbfs udev rule (shipped in `udev/99-f2pe.rules`) or write access to the device's `/dev/bus/usb` node |
 | Firmware | Preview a `.skystar` (or raw `.bin`) offline, then flash with explicit confirmation and progress |
 
 - Gameplay tabs (Keyboard && Mouse / Keyboard / Steam) are editable only when

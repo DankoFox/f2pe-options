@@ -189,9 +189,7 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
 ## Next steps (suggested order)
 
 1. Optional GUI polish: redesign the layout closer to the original exe, in
-   smaller sections. A GUI “LED Lab” tab for the new `f2pe leds` feature
-   (pattern preset + sliders/pickers + Stop/restore) is also a natural later
-   addition.
+   smaller sections.
 
 ## Non-code follow-ups
 

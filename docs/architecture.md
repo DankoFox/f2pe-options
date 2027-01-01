@@ -116,12 +116,15 @@ indexes 0..3.
 ## GUI structure (`f2pe.gui`)
 
 `MainWindow` hosts a persistent mode bar, a persistent Globe-setup panel and a
-`QTabWidget` with five tabs (Keyboard && Mouse, Keyboard, Steam, Light Setup,
-Firmware), plus an activity log. Helpers: `KeyCaptureDialog` (captures a real
-key combination → HID usages, max 4 keys), `SwatchButton` (colour swatch with
-live colour bar), `SideLightDiagram` (V-shaped side-light preview),
-`FastTooltipStyle` proxy style. The GUI polls the USB bus once per second to
-auto-connect and to detect mode changes.
+`QTabWidget` with six tabs (Keyboard && Mouse, Keyboard, Steam, Light Setup,
+LED Lab, Firmware), plus an activity log. Helpers: `KeyCaptureDialog` (captures
+a real key combination → HID usages, max 4 keys), `SwatchButton` (colour swatch
+with live colour bar), `SideLightDiagram` (V-shaped side-light preview),
+`LedColorButton` (LED Lab RGB picker), `FastTooltipStyle` proxy style. `DeviceWorker`
+has `op_led_play` for the LED Lab (temporary HID Support + 22-byte EP 0x03
+reports, auto-restore in finally); controls are gated to eAcloud mode and
+polling/read-all is skipped while playback runs. The GUI polls the USB bus once
+per second to auto-connect and to detect mode changes.
 
 ## Build pipeline
 

@@ -597,3 +597,15 @@ live-verifies the whole Steam path from Linux.
   KD/HID text fixes, mode-switch overlap documentation, USB/LED maps, and the
   earlier lighting/reverse-engineering updates). Tag `v0.2.0` marks this
   release commit.
+
+## 2027-01-02 — GUI: LED Lab tab (post-v0.2.0 development)
+
+- Added a sixth GUI tab **LED Lab** (built on `f2pe.leds`/`DeviceWorker.op_led_play`):
+  pattern selector (`breathe`/`wave`/`rainbow`/`alt`/`reactive`), speed/duration/
+  rate controls, 7 button-brightness spinboxes, RGB colour buttons for Side A/B +
+  Center1/Center2 + side fallback, live 22-byte report preview, Play/Send/Stop.
+  Enabled only in eAcloud mode when connected; temporary HID Support is enabled
+  and restored in `finally`; UI blocks read-all/poll-detect while playback runs;
+  Stop is responsive via a threading.Event; window close stops playback. Live
+  offscreen smoke test played `alt` (5 reports/1 s) and restored state.
+  Docs updated: usage.md, architecture.md, open-questions.md.
