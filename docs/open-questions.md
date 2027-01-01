@@ -80,6 +80,8 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
 
 ## Next steps (suggested order)
 
+Task-level handoff: [handoff-steam-mode.md](handoff-steam-mode.md).
+
 1. Fix the Linux vendor-node discovery: accept the Steam-mode vendor report
    descriptor (match by usage page 0xFF00 / interface instead of exact
    `VENDOR_DESC` bytes; keep the usage-page fallback for other modes), then
