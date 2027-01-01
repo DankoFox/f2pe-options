@@ -104,6 +104,7 @@ or − 0x4b600 for `.rdata`.
 | `decrypt_replies.py <pcapng> <out>` | decrypt EP 0x81 non-poll replies and pair them with requests → `work/replies_config*.txt` | captures |
 | `offline_selftest.py` | round-trips every captured SET payload through the `f2pe` parsers/builders → `ALL OK` | `work/decrypted_config.txt` |
 | `probe_win.py` | Windows hidapi live probe: read-only burst, raw GET, `0x0d` RMW with restore (non-blocking read + 2 ms poll loop; see note below) | hidapi + device |
+| `ui_auto_win.ps1` | Windows UI automation for the original exe (UIA by Qt objectName + SendKeys; plan ops `launch/click/type/ok/close`; the success popup is a `QMessageBox` in the main window's UIA subtree; needs a foreground window and focus check) | exe + device |
 | `extract_aes_tables.py` | extract AES tables from the exe `.data` section and sanity-check them | exe, `pefile` |
 | `find_tea.py` | locate crypto constants in the exe and disassemble around them | exe, `pefile`, `capstone` |
 | `ghidra_survey.py` | survey the Ghidra project (xrefs to key strings, imports, sections) | pyghidra (broken on this host) |

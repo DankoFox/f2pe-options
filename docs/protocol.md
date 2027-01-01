@@ -216,10 +216,8 @@ Notes:
 - The query burst order after handshake: `06`, `0b`, `0e 01`, `0e 02`, `0e 03`,
   `12 00`..`12 04`, `15`, `16`, `18` (13 GETs). The app sends each once per
   connect.
-- For GET requests with empty payload (`06`, `0b`, `15`, `16`, `18`) the
-  decrypted request frame is `[03][op][rand]` (len=3, payload empty); the
-  request payload shown as `00` for 0x06/0x0b in `decrypted_config.txt` is the
-  single zero byte after the rand byte (frame[3]) — i.e. GET 06/0b carry one
-  0x00 payload byte (`len=3` → 1-byte payload).
+- GET request frames: `0x06` and `0x0b` carry a single `0x00` payload byte
+  (`[03][op][rand][00]`, len=3); `0x15`, `0x16` and `0x18` carry an empty payload
+  (`[02][op][rand]`, len=2). Seen in the corpus and the 2027-01-01 live capture.
 - Warning: replies longer than `len+1` contain uninitialised/residual plaintext
   (the API only reads `len` bytes); ignore everything after the payload.

@@ -175,3 +175,20 @@ established. Paths: [protocol.md](protocol.md), [layout-blocks.md](layout-blocks
   Fork, Circle, Triangle, L1/R1/L2/R2/L3/R3, Share, Options, Touch Pad, PS
   button, POV …, stick directions, L2 5th/R2 6th Axis) — see
   `docs/open-questions.md` item 1.
+
+## 2027-01-01 — live UI + USB verification of Breath Down Time
+
+- Capture: elevated `tshark -i \\.\USBPcap2` on Windows while the original
+  `F2PE-Options-V2.2.exe` was driven through its UI (`work/breath-verify.pcapng`,
+  decrypted in `work/breath-decrypted.txt`). Startup burst included `GET 0x15`
+  (`02 15 rand`, len 2); toggling **Bulbs Effect** sent `0x06` SET
+  payload[1] 0→1 (it enables the breath field); editing the **Breath Down
+  Time** field sent `0x14` `00 08 00 02` (2 ms, accidental) then `00 08 00 fa`
+  (250 ms). Device restored to bulbs=0 / breath=500 via `tools/probe_win.py`
+  (acks `01` / empty; readbacks `00002d…` / `000801f4`).
+- `tools/ui_auto_win.ps1` written and verified: UIA AutomationIds are the Qt
+  objectName paths; the success popup is a `QMessageBox` inside the main
+  window's UIA subtree (`Success` / `OK`); toggle via TogglePattern, edit via
+  SetFocus + SendKeys only after foreground + `HasKeyboardFocus` checks.
+- Note: GET `0x15`/`0x16`/`0x18` requests are len=2 (empty payload), only
+  `0x06`/`0x0b` carry a `0x00` byte — corrected in `docs/protocol.md`.

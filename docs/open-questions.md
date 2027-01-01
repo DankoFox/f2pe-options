@@ -13,7 +13,7 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
 | `0x11` SET (sub0 group0 colour edit, readback, original table restored byte-exactly) | verified 2026-12-30, with user consent |
 | `0x0c` mode switch eAcloud ↔ Keyboard & Mouse (device reboots and re-enumerates) | verified |
 | `0x0d` SET (layout-tab block RMW) | verified 2027-01-01 (Windows hidapi, eAcloud): GET 0x0e 01 → A[7] 00→01 → SET 0x0d → empty ack → readback shows only A[7] changed → restore echoing the latest token → A byte-identical (token changes on every GET, firmware ignores it) |
-| `0x15` GET (edit field id `0x0008`, value u16 BE) | live 2027-01-01: `00 08 01 f4` = Breath Down Time 500 ms |
+| `0x14` SET + `0x15` GET (Breath Down Time, edit id `0x0008`, value u16 BE ms) | verified live 2027-01-01 with the **original Windows app + USBPcap capture**: toggling Bulbs Effect → `0x06` SET payload[1] 0→1; editing the field sent `0x14` `00 08 00 02` then `00 08 00 fa`; `0x15` reads `00 08 01 f4` (500 ms). Re-driven end-to-end by `tools/ui_auto_win.ps1` |
 | `0x04` flash from this tool | **never executed live**; frame builder validated offline against the capture (`f2pe selftest`) |
 | Offline: all 142 captured config frames rebuild byte-identically from `(op, payload, rand)` | `tools/offline_selftest.py` → `ALL OK` |
 
