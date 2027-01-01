@@ -193,6 +193,36 @@ established. Paths: [protocol.md](protocol.md), [layout-blocks.md](layout-blocks
 - Note: GET `0x15`/`0x16`/`0x18` requests are len=2 (empty payload), only
   `0x06`/`0x0b` carry a `0x00` byte — corrected in `docs/protocol.md`.
 
+## 2027-01-01 — Steam tab verified live; Steam mode has a vendor channel
+
+- Static: `FUN_140003980` (0x0d sender) uses payload len 0x32 for tabs 1/2
+  and **0x11 (17) = `[03][A3]` for tab 3**; firmware `0x0d` handler @0x7ef4:
+  tab 3 copies 16 B `frame+4` → `cfg+0x2c`, no C/B copy, no len-50 check.
+- Live probe RMW on tab 3: GET 0x0e 03 → flip A3[0] 0→1 → SET 0x0d
+  `03 0101...` → empty ack → readback shows only the flipped byte → restore →
+  byte-identical.
+- **Steam mode is reachable**: `0x0c 03` re-enumerates the device as
+  `054C:05C4` with interface 0 = DS4 gamepad and **interface 1 = vendor
+  collection (usage page 0xFF00, usage 1, product "Sky Star")** whose report
+  descriptor repeats `15 00 26 ff 00 75 08 95 40` before the output collection
+  (not byte-equal to eAcloud's `VENDOR_DESC` — the old "no vendor channel in
+  Steam mode" claim was wrong). Handshake + GETs work there: version V24,
+  **`0x0b` → `03` (= current mode byte)**, 0x06/0x0e 01/02/03 all answered.
+- Original app in Steam mode: mode combo `Steam Layout`, **Steam tab enabled**;
+  changing `comboBoxPS4A` Square→Fork made the device's `0x0e 03` read
+  `03 01 01 02 03 04 05 0b 00 00 1e 1e 00 00 1f 1f 00`. In eAcloud mode the
+  Steam tab widgets are disabled (app gates gameplay tabs by mode). A3 restored
+  to default via probe; `0x0c 00` over the Steam-mode vendor channel switched
+  back to eAcloud (1CCF:1014) without the physical key combo. No success popup
+  was observed in Steam mode (unlike eAcloud).
+- `tools/probe_win.py` `find_vendor()` now filters vendor IDs (the Logitech
+  receiver 046D:C548 also exposes usage page 0xFF00 / usage 1);
+  `tools/ui_auto_win.ps1` gained `click:tab:<name-regex>` and a fixed default
+  `-Exe` (PSScriptRoot is empty in PS5.1 param defaults).
+- Device wedge note: after a few minutes idle HID writes returned -1 with blank
+  product strings; `pnputil /restart-device` left it as VID_0000&PID_0002
+  ("Device Descriptor Request Failed"), which only a physical replug cleared.
+
 ## 2027-01-01 — Steam combo item lists extracted
 
 - Static parse of retranslateUi `FUN_140028470` (`setItemText(index,

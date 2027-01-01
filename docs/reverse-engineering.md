@@ -143,6 +143,10 @@ unchanged (`00` report-ID byte + 64-byte frame).
 - `FUN_140028470` = retranslateUi: combo items are set with `setItemText(idx,
   translate("MainWindow", text))` via the thunk at 0x14004de38; all combo item
   lists are tabulated in `docs/layout-blocks.md` (Steam) and `docs/lighting.md`.
+- Mode gating: the app disables the three gameplay tab pages unless the device
+  is in that mode (Steam tab disabled in eAcloud, enabled in Steam mode; the
+  mode combo `ui+0x5a8` shows the current mode). `FUN_140003980` (`0x0d`
+  sender) uses payload len `0x32` for tabs 1/2 and `0x11` (17) for tab 3.
 - UI entry points: `FUN_14001b640` (UpdateForSkystar_), `FUN_140028030` (file
   dialog), `FUN_140005010` (skystar loader).
 - App quirks: a success popup after every write blocks real mouse/keyboard

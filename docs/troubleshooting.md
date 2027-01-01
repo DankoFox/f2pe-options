@@ -18,11 +18,13 @@ The `.deb` and AUR packages do this automatically.
 
 - Controller unplugged, or the udev rule is missing (see above).
 - The controller is in **Steam mode**: it enumerates as a Sony DualShock 4
-  (`054C:05C4`) and exposes **no vendor control channel**, so no config tool
-  can reach it over USB. Hold **Start + FX-L + FX-R + BT-A for ~3 s** to return
-  to eAcloud. Physical mode combos (hold >3 s; the lights flash on success):
-  BT-A = eAcloud, BT-B = Keyboard & Mouse, BT-C = Keyboard, BT-D = Steam;
-  Start+FX-L+FX-R alone shows the current mode.
+  (`054C:05C4`); the vendor control channel is on interface 1 with a slightly
+  different report descriptor (see [protocol.md](protocol.md#1-interfaces--endpoints)).
+  Older builds of this tool match the descriptor byte-exactly and miss it —
+  hold **Start + FX-L + FX-R + BT-A for ~3 s** to return to eAcloud (physical
+  mode combos, hold >3 s; the lights flash on success: BT-A = eAcloud,
+  BT-B = Keyboard & Mouse, BT-C = Keyboard, BT-D = Steam; Start+FX-L+FX-R alone
+  shows the current mode).
 - Never hard-code `/dev/hidrawN`: the numbers shift when other USB HID devices
   re-enumerate. The tool locates the vendor node by its report descriptor every
   time.
@@ -104,9 +106,15 @@ Java 25 incompatibility. Use the Java headless scripts in
 ## Known limitations
 
 - **Linux only** — the tool accesses `/dev/hidraw*` via sysfs.
-- **Steam mode cannot be configured over USB** (see above). The Steam tab is
-  read-only/WIP because the Steam layout SET was never captured and the PS4
-  combo item names are not extracted yet.
+- **Steam mode** exposes the vendor channel on interface 1 (different report
+  descriptor, see [protocol.md](protocol.md#1-interfaces--endpoints)); the
+  current Linux `find_vendor_hidraw_info()` matches the descriptor byte-exactly
+  and therefore does not see it yet. The Steam layout path (`0x0d` tab 3,
+  17-byte payload `[03][A3]`), its field map and combo item lists are verified
+  live (2027-01-01); the GUI Steam tab is still read-only pending the Linux fix.
+- **Read-only / undecoded blocks:** `0x18` is displayed raw (semantics not fully
+  decoded); the Breath Down Time is the `0x14`/`0x15` edit pair
+  ([protocol.md §4](protocol.md#4-command-opcodes-host--device-on-ep-0x02)).
 - **Only the V24 firmware was tested.**
 - **Read-only / undecoded blocks:** `0x0b`, `0x15` (edit field) and `0x18` are
   displayed raw; the Breath Down Time field is not in the 14-byte `0x06`

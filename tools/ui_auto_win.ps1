@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$Plan,
-    [string]$Exe = (Join-Path (Split-Path $PSScriptRoot -Parent) '..\F2PE-Options-V2.2.exe')
+    [string]$Exe = ''
 )
 
 # Windows UI automation for the original F2PE-Options-V2.2.exe (F2PE attached).
@@ -44,6 +44,7 @@ public class W32 {
 
 $AE = [System.Windows.Automation.AutomationElement]
 $TS = [System.Windows.Automation.TreeScope]
+if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot -Parent) '..\F2PE-Options-V2.2.exe' }
 $EXE = $Exe
 
 function AppProc { return Get-Process -Name 'F2PE-Options-V2.2' -ErrorAction SilentlyContinue | Select-Object -First 1 }
@@ -129,7 +130,17 @@ foreach ($op in ($Plan -split ';')) {
         'click' {
             $mw = MainWindow
             if (-not $mw) { Write-Output 'click: no main window'; continue }
-            $el = FindControl $mw $parts[1]
+            $el = $null
+            if ($parts[1] -eq 'tab' -and $parts.Count -ge 3) {
+                # Qt TabItems have no AutomationId; "click:tab:<name-regex>" matches by Name
+                $rx = $parts[2]
+                $all = $mw.FindAll($TS::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+                foreach ($e in $all) {
+                    if ($e.Current.ControlType.ProgrammaticName -eq 'ControlType.TabItem' -and $e.Current.Name -match $rx) { $el = $e; break }
+                }
+            } else {
+                $el = FindControl $mw $parts[1]
+            }
             if (-not $el) { Write-Output "click: NOT FOUND $($parts[1])"; continue }
             $type = $el.Current.ControlType.ProgrammaticName
             $done = $false

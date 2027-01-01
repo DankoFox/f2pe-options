@@ -49,8 +49,15 @@ as `0E8F:1223` — both modes share this PID and are told apart only by the USB
 product string: `F2PE keyboard&mouse mode` vs `F2PE keyboard mode` (confirmed by
 a live Linux `lsusb`/sysfs test; the capture addr5 string "F2PE keyboard mode"
 is Keyboard-only). In **Steam mode** it re-enumerates as a Sony DualShock 4
-(`054C:05C4`) with **no vendor control channel at all**. The device reboots on
-every mode switch and after flashing.
+(`054C:05C4`) with two HID interfaces: interface 0 = DS4 gamepad (usage page 1,
+usage 5) and **interface 1 = the vendor control channel** (`usage_page 0xFF00`,
+`usage 0x01`, product "Sky Star") — the same protocol works there (handshake,
+GET/SET verified live 2027-01-01). Its report descriptor is NOT byte-identical
+to the eAcloud one: it repeats `15 00 26 ff 00 75 08 95 40` before the output
+collection —
+`06 00 ff 09 01 a1 01 19 01 29 40 15 00 26 ff 00 75 08 95 40 81 00 19 01 29 40 15 00 26 ff 00 75 08 95 40 91 00 c0`
+— so match the vendor interface by usage page 0xFF00, not by exact descriptor
+bytes. The device reboots on every mode switch and after flashing.
 
 ## 2. Frame format (64 bytes, EP 0x02 / EP 0x81)
 
@@ -159,7 +166,7 @@ Multi-byte integers are big-endian unless noted.
 | 0x01 | handshake pkt1 reply | — | device → host after pkt1 (encrypted under C) |
 | 0x02 | GET | empty (0) | handshake pkt2 & **version query**: firmware handler copies the version string → reply payload 26 B ASCII `SS1010_SV1_V24_RC_20250124` (captured; sent 2× at connect). The static firmware pointer 0x4400 does not resolve to the string (see [firmware.md](firmware.md)). |
 | 0x06 | GET/SET | 1 byte `00` = GET; 14 bytes = full config state push | **Global config state** (SET built by FUN_140004620 from dev fields; widget→field mapping from FUN_14001edf0 / FUN_14001ef10 / FUN_140027c20 / FUN_140027aa0, dump `work/dump_stateui.out`): [0]=01 const (GET reply 00); [1]=dev+0x31 `checkBoxBulbs` ("Bulbs Effect"); [2]=dev+0x32 `spinBoxBrightness` 0..100; [3]=dev+0x33 `comboBoxReverseDelay` → `1<<index` (index 0..5 = 1/2/4/8/16/32 ms); [4]=dev+0x34 `checkBoxHidSupport`; [5]=dev+0x35 `spinBoxDebounceTime` (ms); [6]=dev+0x234 `comboBoxSteamReverseDelay` → `1<<index`; [7..8]=dev+0x232 `lineEditKeyboardHoldTime` BE u16 ms; [9..10]=dev+0x236 `lineEditSteamHoldTime` BE u16 ms; [11]=dev+0x23a `comboBoxQeiInterval` **sensitivity** 0..3 (Default/1/2/3); [12]=dev+0x23b `comboBoxKbDebounce` **KD** combo index + 3 (Default=0x03, 4ms=0x04, 5ms=0x05); [13]=dev+0x23c `checkBoxDelayFrFxStart` (FX-R+FX-L+START anti-accidental touch). Typical payload `01 01 64 08 01 0d 08 00 c8 00 c8 00 04 01`; live GET `00 01 64 08 01 0d 08 00 c8 00 c8 00 03 01` = bulbs on, brightness 100, reverse delay 8 ms, HID support on, debounce 13, steam reverse 8 ms, keyboard hold 200, steam hold 200, sensitivity Default, KD Default, anti-touch on. Parsed by `f2pe.parse_state` / built by `build_state`. |
-| 0x0b | GET | 1 byte `00` | query → reply 1 byte `00` |
+| 0x0b | GET | 1 byte `00` | **current mode** → reply 1 byte: `00` eAcloud (captured), `03` Steam (live 2027-01-01); 01/02 = K&M/Keyboard (not observed) |
 | 0x0c | SET | 1 byte | **mode select** (FUN_1400044b0; caller FUN_140027d90 = `BtnChangeModeBtn` click slot reads combo `ui+0x5a8` currentIndex → `dev+0x30` → 0x0c). Combo items in retranslateUi FUN_140028470: `0="eAcloud Layout"`, `1="Keyboard & Mouse Layout"`, `2="Keyboard Layout"`, `3="Steam Layout"`. So `00`=eAcloud, `01`=Keyboard&Mouse (captured 14:59:28 on addr2, 15:27:26 `00` back on addr5), `02`=Keyboard-only, `03`=Steam (not captured; device re-enumerates). |
 | 0x0d | SET | 50 bytes = `[tab 01][A 16][C 32][B 1]` | **layout-tab write** (FUN_140003980). `tab` = dev+0x1b: 1 = K&M (tabKeyboardMouse), 2 = Keyboard-only (tabKeyboard), 3 = Steam (tabSteam). Field sources: tab1 A=dev+0x37..0x46, C=dev+0x57..0x76, B=dev+0x77; tab2 A=dev+0x47..0x56, C=dev+0x78..0x97, B=dev+0x98; tab3 A=dev+0x99..0xa8 (16 B only, no C/B). Full field map in [layout-blocks.md](layout-blocks.md). All 7 captured 0x0d writes are tab 1: A=`1d 09 0d 0e 06 10 28 00 00 01 00 ff ff ff 07 09`, C=`00×21 8a5827de3465c380b7cb95`, B=`86` (C+B tail = the 12-byte token echoed from the GET 0x0e 01 reply). |
 | 0x0e | GET | 1 byte `01`,`02`,`03` | read layout-tab block (same layout as 0x0d payload): 01 = K&M tab, 02 = Keyboard-only tab, 03 = Steam tab → reply payload 50 / 50 / 17 bytes (see §5, [layout-blocks.md](layout-blocks.md)). Parsed by FUN_140002670 at connect (initial sync) into dev+0x37..0xa8. |
@@ -203,7 +210,7 @@ listing (`work/replies_config.txt`, `work/replies_config2.txt`), verified 100%
 | request | reply payload |
 |---|---|
 | `0x06` (empty) | 14 bytes = full config state: `00 01 2d 08 01 06 08 00 c8 00 c8 00 04 01` (brightness=0x2d, debounce=0x06 at the time; leading byte `00` here vs `01` in the SET version of the same 14 bytes) |
-| `0x0b` | 1 byte `00` |
+| `0x0b` | 1 byte: current mode (`00` eAcloud, `03` Steam live) |
 | `0x0e 01` | 50 bytes (`[tab 01][A16][C32][B1]`, same layout as 0x0d SET payload): `01 07 09 0d 0e 06 10 28 00 00 01 00 ff ff ff 07 09 00×21` + 12-byte tail. K&M layout tab. Observed A[0] = 0x07 at start and after K&M reboot (14:59:12), 0x1d after reboot back to eAcloud (15:27:10) and on the live device, identical to the 0x0d SET value. Tail varies per request (e.g. `9c3cc21263aaae7b2bf78658`, `8a5827de3465c380b7cb9586`, `bfc94f4207de6561c43f89c2`, `017c9fe523b5bdd3448e96ff`); unknown/rolling, not state. |
 | `0x0e 02` | 50 bytes: `02` + A16 `07 09 0d 0e 06 10 28 1a 14 13 12 ff ff 00 01 00` + 33 zero bytes. Keyboard layout tab. |
 | `0x0e 03` | 17 bytes: `03 00 01 02 03 04 05 0b 00 00 1e 1e 00 00 1f 1f 00`. Steam layout tab. |

@@ -29,8 +29,11 @@ from f2pe import aes  # noqa: E402
 
 
 def find_vendor():
+    # NOTE: other devices also expose usage page 0xFF00 / usage 1 (e.g. the
+    # Logitech USB receiver 046D:C548), so filter on the F2PE vendor IDs too.
     for d in hid.enumerate():
-        if d.get('usage_page') == 0xFF00 and d.get('usage') == 0x01:
+        if (d.get('usage_page') == 0xFF00 and d.get('usage') == 0x01
+                and d.get('vendor_id') in (0x1CCF, 0x0E8F)):
             return d
     return None
 

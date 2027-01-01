@@ -14,6 +14,7 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
 | `0x0c` mode switch eAcloud ↔ Keyboard & Mouse (device reboots and re-enumerates) | verified |
 | `0x0d` SET (layout-tab block RMW) | verified 2027-01-01 (Windows hidapi, eAcloud): GET 0x0e 01 → A[7] 00→01 → SET 0x0d → empty ack → readback shows only A[7] changed → restore echoing the latest token → A byte-identical (token changes on every GET, firmware ignores it) |
 | `0x14` SET + `0x15` GET (Breath Down Time, edit id `0x0008`, value u16 BE ms) | verified live 2027-01-01 with the **original Windows app + USBPcap capture**: toggling Bulbs Effect → `0x06` SET payload[1] 0→1; editing the field sent `0x14` `00 08 00 02` then `00 08 00 fa`; `0x15` reads `00 08 01 f4` (500 ms). Re-driven end-to-end by `tools/ui_auto_win.ps1` |
+| Steam layout (`0x0d` tab 3, 17 B `[03][A3]`) + Steam-mode vendor channel | verified live 2027-01-01: probe RMW flip A3[0]→readback→restore; original app in Steam mode (Steam tab enabled) changed PS4 A Square→Fork → `0x0e 03` readback `03 01 01 02…`; `0x0b` → `03`; `0x0c 00` over the Steam-mode vendor channel back to eAcloud |
 | `0x04` flash from this tool | **never executed live**; frame builder validated offline against the capture (`f2pe selftest`) |
 | Offline: all 142 captured config frames rebuild byte-identically from `(op, payload, rand)` | `tools/offline_selftest.py` → `ALL OK` |
 
@@ -46,11 +47,22 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   Options, Touch Pad, PS button, POV UP/Down/Left/Right, stick directions,
   L2 5th/R2 6th Axis L/R); analog knob combos have 6 items — full tables in
   [layout-blocks.md](layout-blocks.md).
+- **Steam tab wire path verified** (2027-01-01): `0x0d` tab 3 is a 17-byte
+  payload `[03][A3]` (app sender drops to len 0x11 for tab 3; firmware 0x7ef4
+  copies 16 B A3 → `cfg+0x2c`); probe RMW flip/readback/restore and the
+  original app in Steam mode (Steam tab enabled, PS4 A Square→Fork →
+  `0x0e 03` = `03 01 01 02…`) both confirm it. **Steam mode has a vendor
+  channel** on interface 1 of `054C:05C4` (usage page 0xFF00, report descriptor
+  with an extra `15 00 26 ff 00 75 08 95 40` block before the output collection);
+  handshake + GET/SET work there, `0x0b` returns the mode byte (`03` Steam,
+  `00` eAcloud), and `0x0c` over it switches back to eAcloud without the
+  physical combo. The original app gates gameplay tabs by mode (Steam tab
+  disabled while in eAcloud).
 
 ## Still open
 
 1. **`0x18`/`0x19` block** (30 B; firmware stores it at `0x20002350`), hidden
-   `0x13` timer (500 constant), `0x0b` GET → 1 byte.
+   `0x13` timer (500 constant).
 2. **The 12-byte token's generation rule** (firmware `0x0d` ignores it — stored
    blindly); meaning of tab1 A[11..15] (firmware-owned, echoed back).
 3. **`0E8F:1223` control channel** — confirmed live that the vendor node is
@@ -68,11 +80,16 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
 
 ## Next steps (suggested order)
 
-1. Steam tab control — combo item lists are known now
-   ([layout-blocks.md](layout-blocks.md)); make the Steam tab editable in the
-   GUI (note: the tab-3 `0x0d` SET was never captured and Steam mode is
-   unreachable over USB — offline validation only).
-2. Optional GUI polish: redesign the layout closer to the original exe, in
+1. Fix the Linux vendor-node discovery: accept the Steam-mode vendor report
+   descriptor (match by usage page 0xFF00 / interface instead of exact
+   `VENDOR_DESC` bytes; keep the usage-page fallback for other modes), then
+   update the Steam-mode messages in CLI/GUI (no more "cannot be reached over
+   USB").
+2. Make the Steam tab editable in the Linux GUI: field map + combo lists are in
+   [layout-blocks.md](layout-blocks.md); the write is `0x0d` tab 3
+   `[03][A3]` (17 B payload), verified live in Steam mode — can be validated
+   the same way.
+3. Optional GUI polish: redesign the layout closer to the original exe, in
    smaller sections.
 
 ## Non-code follow-ups

@@ -91,8 +91,10 @@ find_vendor_hidraw_info()  scans /sys/class/hidraw/*, matches report_descriptor 
         ▼
 resolve_mode(vid, pid, product)
    1CCF:1014            → 0 eAcloud
-   054C:05C4            → 3 Steam (DualShock 4 spoof — no vendor channel, so this
-                            is normally reached via detect_steam_ds4() instead)
+   054C:05C4            → 3 Steam (DualShock 4 spoof; the vendor collection is
+                            on interface 1 with a different report descriptor —
+                            find_vendor_hidraw_info()'s exact VENDOR_DESC match
+                            misses it today, so detect_steam_ds4() is the normal path)
    0E8F:* + "mouse"    → 1 Keyboard & Mouse     ┐ same PID 0E8F:1223, told apart
    0E8F:* + "keyboard" → 2 Keyboard-only        ┘ by the USB product string
    otherwise           → MODE_BY_PID fallback, else None

@@ -52,9 +52,10 @@ f2pe state               # decoded global settings
 
 - **One connection at a time.** Close the GUI before running CLI commands, and
   never run the vendor Windows app alongside.
-- **Steam mode cannot be configured over USB.** In Steam mode the controller
-  presents as a DualShock 4; hold **Start + FX-L + FX-R + BT-A for ~3 s** to
-  return to eAcloud.
+- **Steam mode caveat.** In Steam mode the controller presents as a DualShock 4;
+  its vendor channel is on interface 1 with a different report descriptor,
+  which the current Linux tool does not match yet — hold
+  **Start + FX-L + FX-R + BT-A for ~3 s** to return to eAcloud.
 - **Don't flash unless recovering.** The controller already runs the latest
   firmware; `flash` refuses without an explicit `--flash`.
 
