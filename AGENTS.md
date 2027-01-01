@@ -70,6 +70,7 @@ f2pe/aes.py         pure-Python AES-128-ECB
 f2pe/__init__.py    re-exports core; __version__ = single version source
 tools/              analysis scripts (need the local corpus) + compatibility shims
                     f2pe.py / f2pe_gui.py / aes.py -> re-export the f2pe package
+tools/probe_win.py  Windows hidapi live probe (read-only burst, get, 0x0d RMW)
 tools/ghidra_scripts/  Survey, Dump, RefsTo, FieldRefs, ListFuncs (.java)
 packaging/          PyInstaller specs + entry_*.py, build_*.sh, Dockerfile.ubuntu22.04,
                     icons, f2pe-gui.desktop, aur/ (PKGBUILD.in, .SRCINFO.in, update-aur.sh)

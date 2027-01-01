@@ -103,6 +103,7 @@ or − 0x4b600 for `.rdata`.
 | `decrypt_flash.py` | decrypt flash writes → `work/decrypted_flash.txt`, reconstructs `work/flash_img.bin` | captures |
 | `decrypt_replies.py <pcapng> <out>` | decrypt EP 0x81 non-poll replies and pair them with requests → `work/replies_config*.txt` | captures |
 | `offline_selftest.py` | round-trips every captured SET payload through the `f2pe` parsers/builders → `ALL OK` | `work/decrypted_config.txt` |
+| `probe_win.py` | Windows hidapi live probe: read-only burst, raw GET, `0x0d` RMW with restore (non-blocking read + 2 ms poll loop; see note below) | hidapi + device |
 | `extract_aes_tables.py` | extract AES tables from the exe `.data` section and sanity-check them | exe, `pefile` |
 | `find_tea.py` | locate crypto constants in the exe and disassemble around them | exe, `pefile`, `capstone` |
 | `ghidra_survey.py` | survey the Ghidra project (xrefs to key strings, imports, sections) | pyghidra (broken on this host) |
@@ -111,6 +112,12 @@ or − 0x4b600 for `.rdata`.
 `tools/f2pe.py` also exposes the library helpers used by the self-test:
 `parse_state`/`build_state`, `parse_block`/`build_block`,
 `parse_lighting`/`build_lighting`, `key_name`.
+
+`tools/probe_win.py` is the Windows counterpart to the Linux `f2pe` CLI (the
+Linux tool opens `/dev/hidraw*`, which does not exist on Windows). On the
+`hidapi` binding `read(n, 0)` blocks forever, so the script switches the
+handle to non-blocking mode and polls in 2 ms steps; the wire convention is
+unchanged (`00` report-ID byte + 64-byte frame).
 
 ## Windows app internals (reference)
 
@@ -126,6 +133,12 @@ or − 0x4b600 for `.rdata`.
   returns payload len = reply[0]-2.
 - Command wrappers: 140002670 handshake, 140003050/34d0/3670/37f0/3980/3b90/
   44b0/4620 app commands, 140004130 poll, 140004890 flash, 140003310 generic.
+  `FUN_1400034d0` = `0x14` sender (Breath Down Time): payload = u16 BE id
+  @dev+0x20e + u16 BE value @dev+0x210, frame len 6, waits ack op 0x14.
+  Slot `0x140027e00` = `lineEditBreathDownTime` handler (`QString::toInt`
+  base 10 → dev+0x210, then sets the next state fn via `FUN_140004020`:
+  dev+0x2a0 ← dev+0x298, dev+0x298 ← rdx). dev+0x20e/0x210 are loaded from
+  the `0x15` GET reply bytes 0..1 / 2..3 (u16 BE).
 - UI entry points: `FUN_14001b640` (UpdateForSkystar_), `FUN_140028030` (file
   dialog), `FUN_140005010` (skystar loader).
 - App quirks: a success popup after every write blocks real mouse/keyboard

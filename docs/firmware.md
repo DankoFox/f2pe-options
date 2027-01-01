@@ -106,7 +106,8 @@ handler 0x423b). Distinct MemManage/BusFault/UsageFault vectors → Cortex-M4F.
   `FUN_0000a624(tab)`); 0x10 poll (copies input state from 0x20001814+4..+0xe);
   0x11 SET lighting (`0x20002228+sub*0x30`; sub<5; sub==4 →
   `FUN_00009504`/`FUN_00001698`/`FUN_0000a26c(1)`), 0x12 GET; 0x14/0x15 edit
-  pair (BE u16 id @cfg+0x122, value @cfg+0x124); 0x16/0x17 lighting-effect
+  pair = **Breath Down Time** (BE u16 id @cfg+0x122 = `0x0008`, value ms
+  @cfg+0x124); 0x16/0x17 lighting-effect
   modes; 0x18 GET / 0x19 hidden SET (0x20002350 24 B + u32 cfg+0x140 + u16
   cfg+0x144); 0x04 flash (see §1); 0x0a hidden bootloader-region twin
   (flash 0x0..0x3000).

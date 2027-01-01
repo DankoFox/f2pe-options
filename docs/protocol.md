@@ -166,8 +166,8 @@ Multi-byte integers are big-endian unless noted.
 | 0x0f | SET | 1 byte | **restore defaults for a layout tab** (FUN_140003670 sends dev+0x1b): 1 = K&M tab (UI button `BtnDefaultKeyMouse`), 2 = Keyboard-only (`BtnDefaultOnlyKey`), 3 = Steam (`BtnDefaultKeyPS4`), `ff` = lighting defaults (UI `SetRgbDefault`, also sets dev+0x1c=1). Handler FUN_14001e660. Captured: `ff` at 15:35:47 followed by GET burst. After ack the app re-handshakes (FUN_140002670). |
 | 0x11 | SET | 49 bytes ×5 frames (`00`..`04` + 12 LE floats) | **lighting table** (FUN_140003b90, caller FUN_140027490 = swatch click handler): 5-frame burst, sub-index 0..4 then 12 floats = 4 HSV triples (hue degrees 0..360, sat 0..1, val 0..1). Each swatch click re-sends all 5 subs. See [lighting.md](lighting.md). |
 | 0x12 | GET | 1 byte `00`..`04` | 5-item read burst → reply payload = 49 bytes `[sub 0..4][12 LE floats]` (lighting table, [lighting.md](lighting.md)). Parsed by FUN_140002670 into dev+0xec + sub*48 (5×4 HSV triples). |
-| 0x14 | SET | 4 bytes `00 08 <u16 BE value>` | numeric edit field (e.g. `0008 00fa`=250, `0008 01f4`=500); action 2.10 edit 500→250→500 at 14:32:21/26 |
-| 0x15 | GET | empty | query |
+| 0x14 | SET | 4 bytes = `<u16 BE id><u16 BE value>` | **Breath Down Time** (ms, Bulbs Effect time): app `lineEditBreathDownTime` (@ui+0x628, default text `200`) → slot `0x140027e00` parses the text base 10 → dev+0x210, then `FUN_1400034d0` sends id (dev+0x20e, `0x0008`) + value (dev+0x210, u16 BE). Captured: `00 08 00fa` (250), `00 08 01f4` (500) — action 2.10 edit 500→250→500 at 14:32:21/26 is this field. The widget is enabled/disabled by the Bulbs Effect checkbox (`checkBoxBulbs` @ui+0x5c8, `0x06` payload[1]). |
+| 0x15 | GET | empty | **Breath Down Time** read → 4 bytes `00 08 <u16 BE value>`: edit-field id (dev+0x20e) + value in ms (dev+0x210); live 2027-01-01 = `00 08 01 f4` (500 ms) |
 | 0x16 | GET | empty | **lighting-effect modes** → 4 bytes `[b0 b1 b2 b3]`, equal to last 0x17 SET payload; defaults `00 01 02 00` (enum in [lighting.md](lighting.md)) |
 | 0x17 | SET | 4 bytes `[b0 b1 b2 b3]` | **lighting-effect modes**, one byte per Light-setup combo (UI→dev via FUN_14001efb0 reading combo currentIndex); enum + verified writes in [lighting.md](lighting.md) |
 | 0x18 | GET | empty | query (30-byte block; firmware details in [firmware.md](firmware.md)) |
@@ -208,7 +208,7 @@ listing (`work/replies_config.txt`, `work/replies_config2.txt`), verified 100%
 | `0x0e 02` | 50 bytes: `02` + A16 `07 09 0d 0e 06 10 28 1a 14 13 12 ff ff 00 01 00` + 33 zero bytes. Keyboard layout tab. |
 | `0x0e 03` | 17 bytes: `03 00 01 02 03 04 05 0b 00 00 1e 1e 00 00 1f 1f 00`. Steam layout tab. |
 | `0x12 00..04` | 49 bytes each = `[sub][12 LE floats]` (lighting table, defaults e.g. `00 d3d23242 cdcc4c3e 0000803f …`) |
-| `0x15` | 4 bytes `00 08 01 f4` = edit-field id 0x0008, value 500 (matches the 0x14 SET payload) |
+| `0x15` | 4 bytes `00 08 01 f4` = edit-field id 0x0008, value 500 = Breath Down Time ms (matches the 0x14 SET payload) |
 | `0x16` | 4 bytes = lighting-effect modes `[fonts, buttons, side, center]` (same as 0x17 SET payload): startup `01 01 03 01` (Open/Animation/GCB/Breathing); after restore-default and on live device `00 01 02 00` (Close/Animation/Gradient color/Solid color) |
 | `0x18` | 30 bytes: `00000000 0000803f 0000803f 0000f042 0000803f 0000803f 2800 f000 6400` |
 

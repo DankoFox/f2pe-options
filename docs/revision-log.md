@@ -153,5 +153,25 @@ established. Paths: [protocol.md](protocol.md), [layout-blocks.md](layout-blocks
   readback. Doc pointers in `f2pe/gui.py` fixed (`docs/layout-blocks.md`,
   `docs/open-questions.md`); stale claims corrected in `f2pe/core.py`
   (`--dry-run` only for `flash`), `f2pe/gui.py` (built on `f2pe.core`) and
-  `udev/99-f2pe.rules` (0E8F:1223). Probe note:
+  `udev/99-f2pe-rules` (0E8F:1223). Probe note:
   `work/notes/live-2027-01-01-0d-rmw.txt`.
+
+## 2027-01-01 — Breath Down Time identified; `probe_win.py` promoted
+
+- Offline static RE of `F2PE-Options-V2.2.exe` (capstone disassembly of
+  `.text`, no Ghidra needed): `lineEditBreathDownTime` (@ui+0x628, objectName
+  string @0x140052ce8) gets default text `200` in retranslateUi
+  (translate("MainWindow","200")); slot 0x140027e00 reads it with
+  QString::toInt(base 10) into dev+0x210 and queues `FUN_1400034d0`, which
+  sends op `0x14` with payload `<u16 BE id @dev+0x20e><u16 BE value @dev+0x210>`
+  (len 6, waits ack op 0x14). dev+0x20e/0x210 are initialized from the `0x15`
+  GET reply (`00 08 01 f4` → id 0x0008, value 500 ms); read-all formats
+  dev+0x210 back into the line edit; `checkBoxBulbs` (@ui+0x5c8) gates the
+  widget. So **the 0x14/0x15 edit pair IS the Breath Down Time (ms)** and
+  capture action 2.10 (500→250→500) was this field.
+- `tools/probe_win.py` promoted from `work/` (Windows hidapi live probe;
+  read(n, 0) blocks on this binding → non-blocking + 2 ms poll loop).
+- Steam combo item strings located in `.rdata` at `0x140053024..` (Square,
+  Fork, Circle, Triangle, L1/R1/L2/R2/L3/R3, Share, Options, Touch Pad, PS
+  button, POV …, stick directions, L2 5th/R2 6th Axis) — see
+  `docs/open-questions.md` item 1.
