@@ -391,3 +391,14 @@ live-verifies the whole Steam path from Linux.
   START between them). Clicking a button opens the key-capture dialog; Key 2–4
   combo rows still hide behind the "Show extra key slots" toggle. The combos
   remain as hidden data model so the payload plumbing is untouched.
+
+## 2027-01-01 — GUI: intuitive knob direction order + auto tab on mode switch
+
+- Keyboard tab knob pairs now read **CCW on the left, CW on the right**
+  (rotation direction: turn left = counter-clockwise, turn right = clockwise),
+  with small CCW/CW captions under each button.
+- After a successful mode switch (`_on_mode_done` with a reconnected device),
+  the matching gameplay tab is selected automatically: Keyboard & Mouse → its
+  tab (0), Keyboard → tab 1, Steam → tab 2 (new `MODE_TAB_INDEX` map in
+  `f2pe/gui.py`). eAcloud has no layout tab, so the current tab is left alone.
+- Docs updated: usage.md (Keyboard tab row, gameplay-tab note).

@@ -40,6 +40,10 @@ class _FastTooltipStyle(QProxyStyle):
         return super().styleHint(hint, option, widget, returnData)
 
 MODE_NAMES = ['eAcloud Layout', 'Keyboard & Mouse Layout', 'Keyboard Layout', 'Steam Layout']
+
+# Gameplay tab shown after a mode switch (0 = Keyboard && Mouse,
+# 1 = Keyboard, 2 = Steam); eAcloud has no layout tab.
+MODE_TAB_INDEX = {1: 0, 2: 1, 3: 2}
 # Why a gameplay tab is disabled when the controller is in a different mode.
 MODE_TAB_NOTICES = {
     1: 'This tab configures the <b>Keyboard &amp; Mouse</b> layout. Switch the controller to '
@@ -853,7 +857,7 @@ class MainWindow(QMainWindow):
             return w_
 
         def make_knob_pad(nm, cw_nm, ccw_nm):
-            """A VOL knob: two record buttons (CW / CCW) under the knob name."""
+            """A VOL knob: CCW on the left, CW on the right (turn direction)."""
             w_ = QWidget()
             v = QVBoxLayout(w_)
             v.setContentsMargins(0, 0, 0, 0)
@@ -862,17 +866,20 @@ class MainWindow(QMainWindow):
             t.setAlignment(Qt.AlignHCenter)
             t.setStyleSheet('font-size: 8pt; font-weight: bold;')
             v.addWidget(t)
-            for lbl, sub_nm in (('CW', cw_nm), ('CCW', ccw_nm)):
+            h = QHBoxLayout()
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(8)
+            for lbl, sub_nm in (('CCW', ccw_nm), ('CW', cw_nm)):
                 row = [key_combo(sub_nm, k) for k in range(4)]
                 btn = rec_button(sub_nm, row)
-                h = QHBoxLayout()
-                h.setContentsMargins(0, 0, 0, 0)
-                h.setSpacing(6)
+                col = QVBoxLayout()
+                col.setContentsMargins(0, 0, 0, 0)
+                col.setSpacing(1)
+                col.addWidget(btn, 0, Qt.AlignHCenter)
                 l_ = QLabel(lbl)
+                l_.setAlignment(Qt.AlignHCenter)
                 l_.setStyleSheet('font-size: 8pt;')
-                h.addWidget(l_)
-                h.addWidget(btn)
-                v.addLayout(h)
+                col.addWidget(l_)
                 extra = QWidget()
                 ev = QVBoxLayout(extra)
                 ev.setContentsMargins(0, 0, 0, 0)
@@ -882,8 +889,10 @@ class MainWindow(QMainWindow):
                     ev.addWidget(cb)
                 extra_widgets.append(extra)
                 extra.setVisible(False)
-                v.addWidget(extra)
+                col.addWidget(extra)
+                h.addLayout(col)
                 content[sub_nm] = (row, btn, extra)
+            v.addLayout(h)
             return w_
 
         def hrow(widgets, spacing=12):
@@ -1779,6 +1788,8 @@ class MainWindow(QMainWindow):
             self._on_bundle(b)
             req = b.get('requested')
             got = b.get('mode')
+            if got in MODE_TAB_INDEX:
+                self.tabs.setCurrentIndex(MODE_TAB_INDEX[got])
             if req is not None:
                 rn = MODE_NAMES[req] if 0 <= req < len(MODE_NAMES) else '?'
                 self.log_line('mode switch requested -> %s; now in %s' % (rn, MODE_NAMES[got] if got is not None else 'unknown'))
