@@ -800,13 +800,16 @@ class MainWindow(QMainWindow):
             'knobs (clockwise / counter-clockwise) in Keyboard-only mode.'))
         outer.addWidget(help_lbl)
 
-        # ---- controller-shaped pad grid (mirrors the physical layout, like
-        # the Light Setup tab): one pad per button, arranged like the device.
+        # ---- compact record-button grid (like the Light Setup button rows):
+        # each controller button is one small button showing its current key(s);
+        # clicking it records a real key combination. The combos behind it are
+        # kept (hidden) so the payload plumbing is unchanged; Key 2-4 combos
+        # sit behind the "extra key slots" toggle.
         self._preview_lbls = getattr(self, '_preview_lbls', {})
         previews = self._preview_lbls.setdefault(tab, [])
         spins = []
-        extra_combos = []           # Key 2-4 combos, hidden until toggled
-        content = {}                # button name -> (row combos, preview label)
+        extra_widgets = []          # Key 2-4 combo stacks, hidden until toggled
+        content = {}                # payload name -> (row combos, display button)
 
         def key_combo(nm, k):
             cb = QComboBox()
@@ -815,102 +818,121 @@ class MainWindow(QMainWindow):
             cb.setToolTip('%s — key %d' % (nm, k + 1))
             return cb
 
+        def rec_button(nm, row):
+            btn = QPushButton('-')
+            btn.setFixedSize(92, 26)
+            btn.setToolTip('%s — click to record a key combination' % nm)
+            btn.clicked.connect(lambda _c=False, nm=nm, row=row:
+                                self._record_row(0, nm, row))
+            return btn
+
         def make_pad(nm):
-            """One controller button: plain group box — key slot, preview, record."""
-            pad = QGroupBox(nm)
-            pad.setMinimumWidth(150)
-            pad.setMaximumWidth(220)
-            v = QVBoxLayout(pad)
-            v.setContentsMargins(8, 4, 8, 6)
-            v.setSpacing(3)
+            """One controller button: record button showing its key(s) + caption."""
             row = [key_combo(nm, k) for k in range(4)]
-            v.addWidget(row[0])
+            btn = rec_button(nm, row)
+            cap = QLabel(nm)
+            cap.setAlignment(Qt.AlignHCenter)
+            cap.setStyleSheet('font-size: 8pt;')
+            w_ = QWidget()
+            v = QVBoxLayout(w_)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(1)
+            v.addWidget(btn, 0, Qt.AlignHCenter)
+            v.addWidget(cap, 0, Qt.AlignHCenter)
+            extra = QWidget()
+            ev = QVBoxLayout(extra)
+            ev.setContentsMargins(0, 0, 0, 0)
+            ev.setSpacing(2)
             for cb in row[1:]:
-                cb.setVisible(False)
-                extra_combos.append(cb)
-                v.addWidget(cb)
-            h = QHBoxLayout()
-            h.setSpacing(6)
-            pv = QLabel('-')
-            pv.setStyleSheet('font-family: monospace;')
-            h.addWidget(pv, 1)
-            b_rec = QPushButton('Record…')
-            b_rec.setToolTip('Press a real key combination to fill this row')
-            b_rec.clicked.connect(lambda _c=False, nm=nm, row=row:
-                                  self._record_row(0, nm, row))
-            h.addWidget(b_rec)
-            v.addLayout(h)
-            content[nm] = (row, pv)
-            return pad
+                cb.setFixedWidth(92)
+                ev.addWidget(cb)
+            extra_widgets.append(extra)
+            extra.setVisible(False)
+            v.addWidget(extra)
+            content[nm] = (row, btn, extra)
+            return w_
 
         def make_knob_pad(nm, cw_nm, ccw_nm):
-            """A VOL knob pad: plain group box with its CW/CCW rotation actions."""
-            pad = QGroupBox(nm)
-            pad.setMinimumWidth(180)
-            pad.setMaximumWidth(240)
-            v = QVBoxLayout(pad)
-            v.setContentsMargins(8, 4, 8, 6)
-            v.setSpacing(3)
+            """A VOL knob: two record buttons (CW / CCW) under the knob name."""
+            w_ = QWidget()
+            v = QVBoxLayout(w_)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(2)
+            t = QLabel(nm)
+            t.setAlignment(Qt.AlignHCenter)
+            t.setStyleSheet('font-size: 8pt; font-weight: bold;')
+            v.addWidget(t)
             for lbl, sub_nm in (('CW', cw_nm), ('CCW', ccw_nm)):
                 row = [key_combo(sub_nm, k) for k in range(4)]
-                pv = QLabel('-')
-                pv.setStyleSheet('font-family: monospace;')
-                b_rec = QPushButton('Record…')
-                b_rec.setToolTip('Record a real key press for %s' % sub_nm)
-                b_rec.clicked.connect(lambda _c=False, nm=sub_nm, row=row:
-                                      self._record_row(0, nm, row))
+                btn = rec_button(sub_nm, row)
                 h = QHBoxLayout()
-                h.setSpacing(4)
-                h.addWidget(QLabel(lbl))
-                h.addWidget(row[0], 1)
+                h.setContentsMargins(0, 0, 0, 0)
+                h.setSpacing(6)
+                l_ = QLabel(lbl)
+                l_.setStyleSheet('font-size: 8pt;')
+                h.addWidget(l_)
+                h.addWidget(btn)
                 v.addLayout(h)
-                r2 = QHBoxLayout()
-                r2.setSpacing(4)
-                r2.addWidget(pv, 1)
-                r2.addWidget(b_rec)
-                v.addLayout(r2)
+                extra = QWidget()
+                ev = QVBoxLayout(extra)
+                ev.setContentsMargins(0, 0, 0, 0)
+                ev.setSpacing(2)
                 for cb in row[1:]:
-                    cb.setVisible(False)
-                    extra_combos.append(cb)
-                    v.addWidget(cb)
-                content[sub_nm] = (row, pv)
-            return pad
+                    cb.setFixedWidth(92)
+                    ev.addWidget(cb)
+                extra_widgets.append(extra)
+                extra.setVisible(False)
+                v.addWidget(extra)
+                content[sub_nm] = (row, btn, extra)
+            return w_
+
+        def hrow(widgets, spacing=12):
+            r = QWidget()
+            h = QHBoxLayout(r)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(spacing)
+            h.addStretch(1)
+            for wd in widgets:
+                h.addWidget(wd)
+            h.addStretch(1)
+            return r
 
         pads = {nm: make_pad(nm) for nm in
                 ('BT-A', 'BT-B', 'BT-C', 'BT-D', 'FX-L', 'FX-R', 'START')}
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(10)
+        rows = QVBoxLayout()
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(8)
         if tab == 1:
-            grid.addWidget(pads['START'], 0, 1, 1, 2, Qt.AlignHCenter)
+            rows.addWidget(hrow([pads['START']]))
         else:
-            grid.addWidget(make_knob_pad('VOL-L', 'VOL-L CW (VOLR)',
-                                         'VOL-L CCW (VOLL)'), 0, 0)
-            grid.addWidget(pads['START'], 0, 1, 1, 2, Qt.AlignHCenter)
-            grid.addWidget(make_knob_pad('VOL-R', 'VOL-R CW (VORR)',
-                                         'VOL-R CCW (VORL)'), 0, 3)
-        for c, nm in enumerate(('BT-A', 'BT-B', 'BT-C', 'BT-D')):
-            grid.addWidget(pads[nm], 1, c)
-        grid.addWidget(pads['FX-L'], 2, 1, 1, 1, Qt.AlignHCenter)
-        grid.addWidget(pads['FX-R'], 2, 2, 1, 1, Qt.AlignHCenter)
-        for c in range(4):
-            grid.setColumnStretch(c, 1)
+            rows.addWidget(hrow([
+                make_knob_pad('VOL-L', 'VOL-L CW (VOLR)', 'VOL-L CCW (VOLL)'),
+                pads['START'],
+                make_knob_pad('VOL-R', 'VOL-R CW (VORR)', 'VOL-R CCW (VORL)'),
+            ], 18))
+        rows.addWidget(hrow([pads[nm] for nm in ('BT-A', 'BT-B', 'BT-C', 'BT-D')],
+                            10))
+        rows.addWidget(hrow([pads['FX-L'], pads['FX-R']], 16))
 
         for nm in names:                    # register in payload order
-            row, pv = content[nm]
+            row, btn, extra = content[nm]
             spins.append(row)
-            previews.append(pv)
+            previews.append(btn)
             for cb in row:
                 cb.currentIndexChanged.connect(
-                    lambda _=False, rr=row, p=pv, t=tab:
+                    lambda _=False, rr=row, p=btn, t=tab:
                     self._on_row_key_edit(rr, p, t))
 
-        extra_toggle.toggled.connect(lambda on, ws=extra_combos:
+        extra_toggle.toggled.connect(lambda on, ws=extra_widgets:
                                       [wd.setVisible(on) for wd in ws])
         body = QWidget()
         bl = QVBoxLayout(body)
         bl.setContentsMargins(0, 0, 0, 0)
-        bl.addLayout(grid)
+        g = QGroupBox('Button mapping (click a button to record its key)')
+        gv = QVBoxLayout(g)
+        gv.setContentsMargins(12, 8, 12, 10)
+        gv.addLayout(rows)
+        bl.addWidget(g)
         bl.addStretch(1)
 
         self.layout_widgets = getattr(self, 'layout_widgets', {})

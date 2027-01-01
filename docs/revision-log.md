@@ -383,3 +383,11 @@ live-verifies the whole Steam path from Linux.
   custom `PAD_QSS` card style/hover rules were dropped, preview text is plain
   monospace and the capture button is the normal `Record…` label. The outer
   wrapping "Controller" group was removed since each pad is a group box now.
+
+- **Compact record buttons (same day)**: no per-button combo boxes or group
+  boxes — each controller button is a small fixed-size record button displaying
+  its current key(s) (`D`, `F`, …), arranged in tight centred rows like the
+  Light Setup button group (tab 2 adds VOL-L/VOL-R as CW/CCW button pairs and
+  START between them). Clicking a button opens the key-capture dialog; Key 2–4
+  combo rows still hide behind the "Show extra key slots" toggle. The combos
+  remain as hidden data model so the payload plumbing is untouched.
