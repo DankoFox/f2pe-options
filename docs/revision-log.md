@@ -376,3 +376,10 @@ live-verifies the whole Steam path from Linux.
   only (`window`/`mid`/`base`/`text`/`button`) and a `#pad` object-name
   selector, so the pads follow light and dark system themes like the rest of
   the window; amber hover edge kept.
+
+- **Look aligned with the rest of the settings (same day)**: the per-button
+  cards became plain native `QGroupBox`es titled with the button name (same
+  group-box language as the Steam tab, Globe panel and Light Setup), the
+  custom `PAD_QSS` card style/hover rules were dropped, preview text is plain
+  monospace and the capture button is the normal `Record…` label. The outer
+  wrapping "Controller" group was removed since each pad is a group box now.
