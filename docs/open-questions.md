@@ -112,6 +112,20 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   (Left0→Left1, Right0→Right1) into two 7-pixel ramps at `0x200020fc` and
   `0x20002150`; `FUN_00000914` consumes them via LED arrays `0x20000d17` /
   `0x20000d1e`. See [lighting.md](lighting.md#firmware-side-lighting-model).
+- **LED 39-channel map / per-pixel audit + exe hidden-feature hunt**
+  (2027-01-02): decoded the 39 RGB output slots (`0x200030c4` HSV working table
+  → 117-byte GRB buffer `0x20002fbc`) and all LED index arrays (`d00` buttons,
+  `d07` 8 text/background, `d0f..d16` remaining 8 base channels, `d17`/`d1e`
+  side pixels, `d25` centers, `d27`/`d34` 13-slot Start sequence sets).
+  Arbitrary per-pixel control does **not** exist: side strips can only be a
+  7-step linear gradient between two control points or a uniform HID colour;
+  no protocol/report writes individual slots. Exe hunt found no hidden device
+  feature — only legacy fallback labels (`Work with button light`,
+  `Delay Report Start`), the `HID light Support` string, internal combo names
+  (`comboBoxBackgroundLightBind`/`comboBoxStartLightMode`), and the
+  `FUN_14001b640` single-instance/`tasklist` guard (mutex `StakStar`). See
+  [firmware.md](firmware.md#led-channel-map-and-per-pixel-limits-2027-01-02)
+  and [reverse-engineering.md](reverse-engineering.md#windows-app-internals-reference).
 - **HID Support LED control live-verified** (2027-01-02): in eAcloud with
   HID Support=1, 22-byte OUT reports on interface-1 EP `0x03` directly drove
   all LED groups exactly as decoded (button brightness scalars 0..6, side
@@ -178,13 +192,6 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
    smaller sections. A GUI “LED Lab” tab for the new `f2pe leds` feature
    (pattern preset + sliders/pickers + Stop/restore) is also a natural later
    addition.
-2. Per-pixel LED investigation (later): map the 39-slot output buffer
-   `0x20002fbc` and LED index arrays (`0x20000d00/d07/d17/d1e/d25`) to
-   physical LEDs; determine whether any interface can drive individual
-   side-strip pixels beyond the normal two-point gradient.
-3. Windows-exe/languagepack hidden-feature hunt (later): scan
-   `languagepack.xml` and the exe string tables for unused labels/tooltips/
-   dialogs beyond the KD/HID/Spixxtxxls findings.
 
 ## Non-code follow-ups
 

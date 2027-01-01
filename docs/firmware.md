@@ -544,6 +544,42 @@ shared RAM area); the static origin remains unresolved.
   `(end-start)/6` per channel. `FUN_00000914` consumes the first ramp with
   LED index array `0x20000d17` and the second with `0x20000d1e`.
 
+### LED channel map and per-pixel limits (2027-01-02)
+
+The firmware has **39 RGB LED output slots**. `0x200030c4` is a 39-entry HSV
+triplet working table (468 B) converted by `FUN_00004160(..., count=0x27,
+dest=0x20002fbc)` into a 117-byte byte buffer at `0x20002fbc` in GRB channel
+order (one 3-byte triple per slot). The RAM LED index arrays at
+`0x20000d00..` are initialized by the boot scatter copy (file offset `0xd750`,
+part of the 0x1654-byte `.data` image copied to RAM 0x20000000):
+
+| RAM array | slot IDs | meaning |
+|---|---|---|
+| `0x20000d00..d06` (7) | `10 0f 0e 0d 18 16 02` | 7 button LEDs (BT-A/B/C/D/FX_L/FX_R/Start order) |
+| `0x20000d07..d0e` (8) | `0c 0b 0a 09 08 07 06 05` | text/background "All 8 lights" (k=7 colour; `FUN_000090f4`) |
+| `0x20000d0f..d16` (8) | `15 14 12 11 00 01 03 04` | remaining 8 base channels (used in `0x4320`/`0x2adc`; likely knob/other LEDs, exact split unconfirmed) |
+| `0x20000d17..d1d` (7) | `20 21 22 23 24 25 26` | side strip A (7 pixels) |
+| `0x20000d1e..d24` (7) | `19 1a 1b 1c 1d 1e 1f` | side strip B (7 pixels) |
+| `0x20000d25..d26` (2) | `13 17` | Center1, Center2 |
+| `0x20000d27..d33` (13) | `08 07 06 05 01 00 19..1f` | Start animation sequence set 1 (13 slots) |
+| `0x20000d34..d40` (13) | `09 0a 0b 0c 03 04 20..26` | Start animation sequence set 2 (13 slots) |
+
+Per-pixel capability is limited to the two side strips:
+- In normal gradient modes `FUN_00009504` computes a **linear 7-step ramp**
+  between two endpoints (left0→left1 / right0→right1) and writes it into
+  `0x200020fc` / `0x20002150`; `FUN_00000914` copies those 7 values to
+  side-strip A/B slots. It is a 2-colour linear gradient, not arbitrary
+  7-pixel data.
+- HID Support `FUN_00002adc` writes the **same single RGB colour across all 7**
+  slots of each side strip; its report has no per-pixel positions.
+- No protocol command, hidden opcode/field, or external report writes
+  arbitrary individual slot values into `0x200030c4`/`0x20002fbc`; the 39-slot
+  buffer is computed internally from group colours/effects. The six `0x18`
+  floats and `0x13` state fields do not touch these arrays.
+- Bottom line: arbitrary **per-LED** control is not available in this firmware
+  build; per-group colour (HID override) and 7-step side gradients are the
+  maximum granularity.
+
 ## 6. Non-volatile storage
 
 - Config block (`0x1d0` B) persists at **flash 0x38000..0x387ff** (0x800 B

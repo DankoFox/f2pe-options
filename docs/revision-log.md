@@ -567,3 +567,26 @@ live-verifies the whole Steam path from Linux.
   on the controller (HID Support restored to 0, state unchanged).
 - Added `--speed` multiplier to `leds play` (default 1.0; e.g. `--speed 0.25`
   is 4× slower) for easier visual inspection; docs/usage updated.
+
+## 2027-01-02 — LED channel map, per-pixel limit, exe hidden-string hunt
+
+- Decoded the 39-slot LED model: HSV working table `0x200030c4` (39×12 B)
+  converted by `FUN_00004160` to GRB byte buffer `0x20002fbc` (117 B);
+  scattered RAM arrays at `0x20000d00..` (flash file offset `0xd750`):
+  buttons `d00..d06` = `10,0f,0e,0d,18,16,02`; text/background `d07..d0e` =
+  `0c..05` (lighting k=7 in `FUN_000090f4`); remaining base `d0f..d16` =
+  `15,14,12,11,00,01,03,04`; side strip A `d17..d1d` = `20..26`; side strip B
+  `d1e..d24` = `19..1f`; centers `d25..d26` = `13,17`; Start-sequence sets
+  `d27..d33` and `d34..d40` (13 slots each).
+- Per-pixel limit: side strips are the only 7-pixel groups; normal gradient
+  produces a linear 7-step ramp from two endpoint colours, HID override sets
+  all 7 to one RGB; no interface writes arbitrary per-pixel values to the
+  output table/buffer.
+- Exe hidden-feature/languagepack hunt: no hidden device features. Found
+  legacy fallback labels `Work with button light` (fonts/background combo Open
+  fallback) and `Delay Report Start` (anti-touch checkbox fallback), retranslate
+  text `HID light Support`, internal combo object names
+  `comboBoxBackgroundLightBind`/`comboBoxStartLightMode` (no third mode), and
+  `FUN_14001b640` single-instance/`tasklist` guard (mutex `StakStar`, scans
+  competing configurator process names). Docs updated: firmware.md,
+  reverse-engineering.md, open-questions.md.

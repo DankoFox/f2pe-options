@@ -149,6 +149,22 @@ unchanged (`00` report-ID byte + 64-byte frame).
   sender) uses payload len `0x32` for tabs 1/2 and `0x11` (17) for tab 3.
 - UI entry points: `FUN_14001b640` (UpdateForSkystar_), `FUN_140028030` (file
   dialog), `FUN_140005010` (skystar loader).
+- `FUN_14001b640` process/single-instance guard: creates mutex `StakStar`
+  (`CreateMutexW`; `ERROR_ALREADY_EXISTS` 0xb7 path), runs `tasklist\r\n` via
+  QProcess and scans for competing config process names (`FPS EMP Gen2
+  Options`, `ONTROLLER-options`, `TaikollerOptions`, `Nostroller  Options`,
+  `UpdateForSkystar_`), then opens `F2PE Options V2.2`.
+- Legacy/alternate UI strings in the exe fallback translation table (not
+  exposed by the current languagepack/UI): `Work with button light` (fallback
+  for `TabLabel4.combobox2_2`, the fonts/background effect combo's "Open"
+  item; firmware fonts mode is only 0/1), `Delay Report Start` (fallback for
+  `GLobeSetup.label8`, the anti-touch checkbox), and `HID light Support`
+  (retranslateUi text for the HID support control; languagepack says
+  `HID Support`). Internal combo object names: `comboBoxBackgroundLightBind` =
+  fonts/background effect (Close/Open), `comboBoxStartLightMode` =
+  buttons/START effect (Solid/Animation); no hidden third mode was found.
+- `.cyacd2` appears only in the file-dialog filter; no Cypress parser strings
+  or loader path exist.
 - App quirks: a success popup after every write blocks real mouse/keyboard
   input until OK is clicked; UI automation value reads lag by seconds to
   minutes. The wire is the ground truth.
