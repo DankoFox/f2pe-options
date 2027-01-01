@@ -100,7 +100,7 @@ handler 0x423b). Distinct MemManage/BusFault/UsageFault vectors → Cortex-M4F.
   (stored /100.0), reverse-delay<0xc9, HID<2, debounce<0xc9, steam-reverse<0xc9,
   hold times !=0 and <1000 (1..999), sensitivity<5 (0..4) — change calls
   `FUN_0000a9a4(FUN_00003644())` / `FUN_0000a9f4(FUN_00003680())` after reading
-  the raw knob samples —, KD 1..5, anti-touch<2; SET then calls
+  the raw knob samples —, KD (knob/QEI debounce) 1..5, anti-touch<2; SET then calls
   `FUN_000099c0` + `FUN_00009a88` + `FUN_0000a26c(1)`); 0x0b GET mode;
   0x0c SET mode (same value → ack; else store + `FUN_0000a26c(1)` +
   `FUN_0000732c()` reboot; ≥4 → error); 0x0d SET / 0x0e GET layout blocks
@@ -213,7 +213,7 @@ Config block @0x200021ec (`0x1d0` = 464 B, copied from flash 0x38000 at boot):
 | +0x189 | center mode (0..1) |
 | +0x18a | magic byte `0x12` (if not 0x12, boot resets config to defaults) |
 | +0x18b | sensitivity (0..4) |
-| +0x18c | KD (1..5) |
+| +0x18c | KD knob/QEI debounce (1..5 ticks; `FUN_00003f60` rejects QEI transitions closer than this) |
 | +0x18d..+0x1ad | layout tab1 stored block (33 B region; only C[0..20] 21 B written via 0x0d) |
 | +0x1ae..+0x1ce | layout tab2 stored block (33 B: C[0..31]+B) |
 | +0x1cf | anti-touch (0/1) |

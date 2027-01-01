@@ -76,7 +76,7 @@ result by readback. The GUI never sends a SET from the UI thread.
 | Framing | `build_frame(op, payload, rand)`, `build_handshake1()`, `parse_frame(pt)`, `frame_ok(pt)` |
 | Device discovery | `find_vendor_hidraw_info()` → `(path, vid, pid, product)`, `find_vendor_hidraw()`, `is_vendor_descriptor(rdesc)`, `VENDOR_DESC`, `STEAM_VENDOR_DESC`, `VENDOR_DESC_PREFIX`, `detect_steam_ds4()`, `resolve_mode(vid, pid, product)` |
 | Transport | `Device(path, prefix, verbose)`: `handshake()`, `get()`, `set()`, `set_noreply()`, `poll()`, `close()` |
-| Global state (`0x06`) | `state_get`, `state_set`, `parse_state`, `build_state`, `STATE_FIELDS`, `REVERSE_DELAY_MS`, `SENSITIVITY_NAMES`, `KB_DEBOUNCE_NAMES` |
+| Global state (`0x06`) | `state_get`, `state_set`, `parse_state`, `build_state`, `STATE_FIELDS`, `REVERSE_DELAY_MS`, `SENSITIVITY_NAMES`, `KNOB_DEBOUNCE_NAMES` (alias `KB_DEBOUNCE_NAMES`) |
 | Layout blocks (`0x0d`/`0x0e`) | `parse_block`, `build_block(tab, A, C, B)`, `TAB_NAMES`, `key_name`, `_KEY_NAMES` |
 | Lighting (`0x11`/`0x12`/`0x17`) | `parse_lighting`, `build_lighting(sub, floats)`, `commit_lighting(dev)`, `SWATCH_NAMES`, `SWATCH_SUB_COUNT`, `EFFECT_NAMES`, `LIGHTING_MODE_DEFAULT` |
 | Edit field (`0x14`/`0x15`) | `parse_edit(raw)` (raw → ms, `None` for foreign ids), `build_edit(ms)` (→ `00 08 <u16 BE>`) |

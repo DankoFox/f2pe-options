@@ -299,7 +299,9 @@ def state_set(dev, st):
 
 REVERSE_DELAY_MS = [1, 2, 4, 8, 16, 32]
 SENSITIVITY_NAMES = ['Default', '1', '2', '3']
-KB_DEBOUNCE_NAMES = ['Default', '4ms', '5ms']
+# KD = knob/QEI debounce window (cfg+0x18c raw 3/4/5 ms; not keyboard debounce).
+KNOB_DEBOUNCE_NAMES = ['Default', '4ms', '5ms']
+KB_DEBOUNCE_NAMES = KNOB_DEBOUNCE_NAMES  # backwards-compatible alias
 
 
 def parse_state(b):
@@ -317,6 +319,8 @@ def parse_state(b):
         'keyboard_hold': (b[7] << 8) | b[8],
         'steam_hold': (b[9] << 8) | b[10],
         'sensitivity': b[11],
+        # KD (knob/QEI debounce) — keep the old kb_debounce key too for API compat.
+        'knob_debounce': (b[12] - 3) if 3 <= b[12] <= 5 else 0,
         'kb_debounce': (b[12] - 3) if 3 <= b[12] <= 5 else 0,
         'anti_touch': b[13],
     }
@@ -345,7 +349,7 @@ def build_state(d):
     h = int(d['steam_hold']) & 0xffff
     out[9], out[10] = h >> 8, h & 0xff
     out[11] = d['sensitivity'] & 0xff
-    out[12] = (int(d['kb_debounce']) + 3) & 0xff
+    out[12] = (int(d.get('knob_debounce', d.get('kb_debounce', 0))) + 3) & 0xff
     out[13] = d['anti_touch'] & 0xff
     return bytes(out)
 

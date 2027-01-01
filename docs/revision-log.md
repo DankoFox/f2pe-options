@@ -532,3 +532,16 @@ live-verifies the whole Steam path from Linux.
   stopped → lighting reverted after ~3000 ticks. Restored HID Support=0 and
   verified state back to original `00002d0800080800c800c8000401`; mode stayed
   eAcloud. Docs updated: firmware.md, protocol.md, open-questions.md.
+
+## 2027-01-02 — GUI text fixes: KD = knob/QEI debounce, HID Support purpose
+
+- `FUN_00003f60` compares `cfg+0x18c` (KD) as the minimum tick gap between
+  accepted QEI/knob transitions, and cfg+0x18b (Sensitivity) scales QEI counts;
+  KD is **knob/QEI debounce**, not keyboard debounce (the exe object name
+  `comboBoxKbDebounce` / original `KD:` label is misleading). GUI label changed
+  from “Keyboard Debounce (KD)” to “Knob Debounce (KD)”, tooltip clarified,
+  core gains `KNOB_DEBOUNCE_NAMES` with `KB_DEBOUNCE_NAMES` alias and
+  `knob_debounce` state key (legacy `kb_debounce` kept). Updated HID Support
+  tooltip to describe the verified eAcloud HID LED-control endpoint instead
+  of “no observable effect / purpose unknown”. Also recorded the live HID LED
+  report validation in protocol/open-questions/firmware docs.

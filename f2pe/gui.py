@@ -683,7 +683,7 @@ class MainWindow(QMainWindow):
         self.sp_deb = QSpinBox(); self.sp_deb.setRange(0, 30); self.sp_deb.setSuffix(' ms')
         self.cb_anti = QCheckBox('FX-R+FX-L+START Anti-accidental touch')
         self.cb_sens = QComboBox(); self.cb_sens.addItems(f2pe.SENSITIVITY_NAMES)
-        self.cb_kd = QComboBox(); self.cb_kd.addItems(f2pe.KB_DEBOUNCE_NAMES)
+        self.cb_kd = QComboBox(); self.cb_kd.addItems(f2pe.KNOB_DEBOUNCE_NAMES)
         tips = {
             self.cb_bulbs: 'Button bulb glow/flash effect — tick to enable, then set '
                            'the time beside it',
@@ -691,11 +691,12 @@ class MainWindow(QMainWindow):
             self.sp_bulb_time: 'Bulbs Effect (breath) time in ms — editable only while '
                                 'Bulbs Effect is ticked. Opcode 0x14 SET / 0x15 GET '
                                 '(device default 500)',
-            self.cb_hid: 'HID support toggle (no observable effect in eAcloud or '
-                          'keyboard mode; purpose unknown, possibly for the '
-                          'Spixxtxxls accessory)',
+            self.cb_hid: 'Enable the external HID LED-control endpoint '
+                          '(eAcloud mode only; direct 22-byte LED reports, '
+                          'auto-reverts)',
             self.sp_deb: 'Key debounce time in ms',
-            self.cb_kd: 'Knob (KD) debounce — raise to 4–5 ms if a knob is erratic',
+            self.cb_kd: 'Knob/QEI debounce (KD) — minimum interval between '
+                        'accepted knob transitions; use 4–5 ms if erratic',
             self.cb_sens: 'Knob sensitivity (Default / 1 / 2 / 3)',
             self.cb_anti: 'FX-R+FX-L+START anti-accidental touch',
         }
@@ -727,7 +728,7 @@ class MainWindow(QMainWindow):
         add_labeled(0, 2, 'Brightness', self.sp_bright, tips[self.sp_bright])
         grid.addWidget(self.cb_hid, 1, 0, 1, 2)
         add_labeled(1, 2, 'Debounce Time', self.sp_deb, tips[self.sp_deb])
-        add_labeled(2, 0, 'Keyboard Debounce (KD)', self.cb_kd, tips[self.cb_kd])
+        add_labeled(2, 0, 'Knob Debounce (KD)', self.cb_kd, tips[self.cb_kd])
         add_labeled(2, 2, 'Sensitivity', self.cb_sens, tips[self.cb_sens])
         grid.addWidget(self.cb_anti, 3, 0, 1, 4)
         grid.setColumnStretch(1, 1)
@@ -1476,7 +1477,7 @@ class MainWindow(QMainWindow):
             self.sp_deb.setValue(st['debounce'])
             self.cb_rev.setCurrentIndex(st['reverse_delay'])
             self.cb_sens.setCurrentIndex(min(st['sensitivity'], self.cb_sens.count() - 1))
-            self.cb_kd.setCurrentIndex(st['kb_debounce'])
+            self.cb_kd.setCurrentIndex(st.get('knob_debounce', st['kb_debounce']))
             self.sp_hold.setValue(st['keyboard_hold'])
             self.cb_anti.setChecked(bool(st['anti_touch']))
         finally:
@@ -1493,6 +1494,7 @@ class MainWindow(QMainWindow):
             'keyboard_hold': self.sp_hold.value(),
             'steam_hold': self.state['steam_hold'] if self.state else 200,
             'sensitivity': self.cb_sens.currentIndex(),
+            'knob_debounce': self.cb_kd.currentIndex(),
             'kb_debounce': self.cb_kd.currentIndex(),
             'anti_touch': 1 if self.cb_anti.isChecked() else 0,
         }
