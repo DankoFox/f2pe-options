@@ -52,10 +52,21 @@ MODE_TAB_NOTICES = {
 }
 AXIS_NAMES = ['Mouse X-axis', 'Mouse Y-axis']
 
-# Controller-shaped pad (keyboard tabs): dark rounded card, amber hover edge.
-PAD_QSS = ('QFrame { background: #262626; border: 1px solid #4a4a4a;'
-           ' border-radius: 10px; } '
-           'QFrame:hover { border-color: #e6a700; }')
+# Controller-shaped pad (keyboard tabs): rounded card with an amber hover edge.
+# Colors come from the palette roles (palette(...)) so the pads follow the
+# system light/dark theme like the rest of the window. Select by objectName —
+# QLabel is a QFrame subclass, so a bare "QFrame" rule would also box every
+# label inside the pad.
+PAD_QSS = ('QFrame#pad { background: palette(window);'
+           ' border: 1px solid palette(mid); border-radius: 10px; } '
+           'QFrame#pad:hover { border-color: #e6a700; } '
+           'QFrame#pad QLabel { background: transparent; border: none; } '
+           'QFrame#pad QComboBox { background: palette(base); color: palette(text);'
+           ' border: 1px solid palette(mid); border-radius: 4px; padding: 2px 6px; } '
+           'QFrame#pad QComboBox:hover { border-color: #e6a700; } '
+           'QFrame#pad QPushButton { background: palette(button); color: palette(button-text);'
+           ' border: 1px solid palette(mid); border-radius: 4px; padding: 2px 8px; } '
+           'QFrame#pad QPushButton:hover { border-color: #e6a700; }')
 # display names follow the original exe (BT-A.., FX-L/FX-R, START); the last
 # four of tab 2 are the knob-rotation actions: VOLR/VOLL = VOL-L CW/CCW,
 # VORR/VORL = VOL-R CW/CCW (buttons BtnOnlyKeyBoardmapVOLL/VOLR/VORR/VORL).
@@ -822,6 +833,7 @@ class MainWindow(QMainWindow):
         def make_pad(nm):
             """One controller button: name, key slots, preview, record."""
             pad = QFrame()
+            pad.setObjectName('pad')
             pad.setStyleSheet(PAD_QSS)
             pad.setMinimumWidth(150)
             pad.setMaximumWidth(220)
@@ -853,6 +865,7 @@ class MainWindow(QMainWindow):
         def make_knob_pad(nm, cw_nm, ccw_nm):
             """A VOL knob pad: the CW/CCW rotation actions of one knob."""
             pad = QFrame()
+            pad.setObjectName('pad')
             pad.setStyleSheet(PAD_QSS)
             pad.setMinimumWidth(180)
             pad.setMaximumWidth(240)

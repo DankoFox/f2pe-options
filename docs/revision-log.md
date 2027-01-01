@@ -368,3 +368,11 @@ live-verifies the whole Steam path from Linux.
   helpers) is unchanged, so populate/apply round-trips as before.
 - Pads hover-highlight amber (border), matching the dirty-Apply colour.
 - Docs updated: usage.md (both tab rows).
+
+- **Theme fix (same day)**: pads originally used hard-coded dark colors, which
+  clashed with the light system palette and boxed every label (`QLabel`
+  subclasses `QFrame`, so the bare `QFrame {}` rule matched the labels and
+  combos stayed light on a dark card). `PAD_QSS` now uses `palette(...)` roles
+  only (`window`/`mid`/`base`/`text`/`button`) and a `#pad` object-name
+  selector, so the pads follow light and dark system themes like the rest of
+  the window; amber hover edge kept.
