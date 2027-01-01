@@ -353,3 +353,18 @@ live-verifies the whole Steam path from Linux.
   used by the key rows and the Steam tab); the style and dot clear after a
   verified apply/restore. Previously it was just a barely-visible ● in the
   text.
+
+## 2027-01-01 — GUI: keyboard tabs as controller-shaped pads
+
+- The Keyboard & Mouse / Keyboard tabs drop the one-row-per-button table for a
+  **pad grid that mirrors the physical controller** (the same idea as the Light
+  Setup tab): one dark rounded card per button — bold name, Key 1 combo, green
+  "will send" preview, ● Record — arranged START top-centre, BT-A..D, FX-L/R
+  below. The Keyboard tab's VOL-L/VOL-R pads hold their CW/CCW rotation actions
+  (7 button pads + 2 knob pads = 11 payload rows).
+- Key 2–4 combos live inside each pad, still hidden by default behind the
+  "Show extra key slots (Key 2–4)" toggle; the payload contract
+  (`layout_widgets[tab]['spins']` in BUTTONS order, previews, apply/record
+  helpers) is unchanged, so populate/apply round-trips as before.
+- Pads hover-highlight amber (border), matching the dirty-Apply colour.
+- Docs updated: usage.md (both tab rows).

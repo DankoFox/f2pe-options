@@ -20,11 +20,10 @@ from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (QBrush, QColor, QFont, QIcon, QLinearGradient, QPainter,
                            QPen)
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog,
-    QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QApplication, QCheckBox, QColorDialog, QComboBox, QDialog,
+    QFileDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QProxyStyle, QPushButton,
-    QRadioButton, QScrollArea, QSpinBox, QStyle, QTabWidget, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QRadioButton, QScrollArea, QSpinBox, QStyle, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from . import core as f2pe  # noqa: E402
@@ -52,6 +51,11 @@ MODE_TAB_NOTICES = {
        'edit it (Mode selector above, or hold Start+FX-L+FX-R+BT-D for 3 s).',
 }
 AXIS_NAMES = ['Mouse X-axis', 'Mouse Y-axis']
+
+# Controller-shaped pad (keyboard tabs): dark rounded card, amber hover edge.
+PAD_QSS = ('QFrame { background: #262626; border: 1px solid #4a4a4a;'
+           ' border-radius: 10px; } '
+           'QFrame:hover { border-color: #e6a700; }')
 # display names follow the original exe (BT-A.., FX-L/FX-R, START); the last
 # four of tab 2 are the knob-rotation actions: VOLR/VOLL = VOL-L CW/CCW,
 # VORR/VORL = VOL-R CW/CCW (buttons BtnOnlyKeyBoardmapVOLL/VOLR/VORR/VORL).
@@ -800,60 +804,127 @@ class MainWindow(QMainWindow):
             'knobs (clockwise / counter-clockwise) in Keyboard-only mode.'))
         outer.addWidget(help_lbl)
 
-        table = QTableWidget(len(names), 7)
-        table.setHorizontalHeaderLabels(
-            ['Button', 'Key 1 (main)', 'Key 2', 'Key 3', 'Key 4', 'Will send', ''])
-        table.verticalHeader().setVisible(False)
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        table.setAlternatingRowColors(True)
-        table.setShowGrid(False)
-        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        hh = table.horizontalHeader()
-        hh.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        hh.setStretchLastSection(True)
+        # ---- controller-shaped pad grid (mirrors the physical layout, like
+        # the Light Setup tab): one pad per button, arranged like the device.
         self._preview_lbls = getattr(self, '_preview_lbls', {})
         previews = self._preview_lbls.setdefault(tab, [])
         spins = []
-        for i, nm in enumerate(names):
-            it = QTableWidgetItem(nm)
-            it.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            fnt = it.font()
-            fnt.setBold(True)
-            it.setFont(fnt)
-            table.setItem(i, 0, it)
-            row = []
-            for k in range(4):
-                cb = QComboBox()
-                for label, code in KEY_CHOICES:
-                    cb.addItem(label, code)
-                cb.setToolTip('%s — key %d' % (nm, k + 1))
-                table.setCellWidget(i, 1 + k, cb)
-                row.append(cb)
-            b_rec = QPushButton('Record…')
-            b_rec.setToolTip('Press a real key combination to fill this row')
-            b_rec.clicked.connect(lambda _c=False, r=i, nm=nm, row=row:
-                                  self._record_row(r, nm, row))
-            table.setCellWidget(i, 6, b_rec)
+        extra_combos = []           # Key 2-4 combos, hidden until toggled
+        content = {}                # button name -> (row combos, preview label)
+
+        def key_combo(nm, k):
+            cb = QComboBox()
+            for label, code in KEY_CHOICES:
+                cb.addItem(label, code)
+            cb.setToolTip('%s — key %d' % (nm, k + 1))
+            return cb
+
+        def make_pad(nm):
+            """One controller button: name, key slots, preview, record."""
+            pad = QFrame()
+            pad.setStyleSheet(PAD_QSS)
+            pad.setMinimumWidth(150)
+            pad.setMaximumWidth(220)
+            v = QVBoxLayout(pad)
+            v.setContentsMargins(10, 6, 10, 8)
+            v.setSpacing(3)
+            t = QLabel('<b>%s</b>' % nm)
+            t.setAlignment(Qt.AlignHCenter)
+            v.addWidget(t)
+            row = [key_combo(nm, k) for k in range(4)]
+            v.addWidget(row[0])
+            for cb in row[1:]:
+                cb.setVisible(False)
+                extra_combos.append(cb)
+                v.addWidget(cb)
             pv = QLabel('-')
+            pv.setAlignment(Qt.AlignHCenter)
             pv.setStyleSheet('color: #9c9; font-family: monospace;')
-            table.setCellWidget(i, 5, pv)
+            v.addWidget(pv)
+            b_rec = QPushButton('● Record')
+            b_rec.setFixedHeight(24)
+            b_rec.setToolTip('Press a real key combination to fill this row')
+            b_rec.clicked.connect(lambda _c=False, nm=nm, row=row:
+                                  self._record_row(0, nm, row))
+            v.addWidget(b_rec, 0, Qt.AlignHCenter)
+            content[nm] = (row, pv)
+            return pad
+
+        def make_knob_pad(nm, cw_nm, ccw_nm):
+            """A VOL knob pad: the CW/CCW rotation actions of one knob."""
+            pad = QFrame()
+            pad.setStyleSheet(PAD_QSS)
+            pad.setMinimumWidth(180)
+            pad.setMaximumWidth(240)
+            v = QVBoxLayout(pad)
+            v.setContentsMargins(10, 6, 10, 8)
+            v.setSpacing(4)
+            t = QLabel('<b>%s</b>' % nm)
+            t.setAlignment(Qt.AlignHCenter)
+            v.addWidget(t)
+            for lbl, sub_nm in (('CW', cw_nm), ('CCW', ccw_nm)):
+                row = [key_combo(sub_nm, k) for k in range(4)]
+                pv = QLabel('-')
+                pv.setStyleSheet('color: #9c9; font-family: monospace;')
+                b_rec = QPushButton('●')
+                b_rec.setFixedSize(26, 24)
+                b_rec.setToolTip('Record a real key press for %s' % sub_nm)
+                b_rec.clicked.connect(lambda _c=False, nm=sub_nm, row=row:
+                                      self._record_row(0, nm, row))
+                h = QHBoxLayout()
+                h.setSpacing(4)
+                h.addWidget(QLabel(lbl))
+                h.addWidget(row[0], 1)
+                h.addWidget(pv)
+                h.addWidget(b_rec)
+                v.addLayout(h)
+                for cb in row[1:]:
+                    cb.setVisible(False)
+                    extra_combos.append(cb)
+                    v.addWidget(cb)
+                content[sub_nm] = (row, pv)
+            return pad
+
+        pads = {nm: make_pad(nm) for nm in
+                ('BT-A', 'BT-B', 'BT-C', 'BT-D', 'FX-L', 'FX-R', 'START')}
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(10)
+        if tab == 1:
+            grid.addWidget(pads['START'], 0, 1, 1, 2, Qt.AlignHCenter)
+        else:
+            grid.addWidget(make_knob_pad('VOL-L', 'VOL-L CW (VOLR)',
+                                         'VOL-L CCW (VOLL)'), 0, 0)
+            grid.addWidget(pads['START'], 0, 1, 1, 2, Qt.AlignHCenter)
+            grid.addWidget(make_knob_pad('VOL-R', 'VOL-R CW (VORR)',
+                                         'VOL-R CCW (VORL)'), 0, 3)
+        for c, nm in enumerate(('BT-A', 'BT-B', 'BT-C', 'BT-D')):
+            grid.addWidget(pads[nm], 1, c)
+        grid.addWidget(pads['FX-L'], 2, 1, 1, 1, Qt.AlignHCenter)
+        grid.addWidget(pads['FX-R'], 2, 2, 1, 1, Qt.AlignHCenter)
+        for c in range(4):
+            grid.setColumnStretch(c, 1)
+
+        for nm in names:                    # register in payload order
+            row, pv = content[nm]
+            spins.append(row)
             previews.append(pv)
             for cb in row:
                 cb.currentIndexChanged.connect(
                     lambda _=False, rr=row, p=pv, t=tab:
                     self._on_row_key_edit(rr, p, t))
-            spins.append(row)
-        table.resizeRowsToContents()
-        for c in (2, 3, 4):
-            table.setColumnHidden(c, True)
-        extra_toggle.toggled.connect(
-            lambda on, t=table: [t.setColumnHidden(c, not on) for c in (2, 3, 4)])
+
+        extra_toggle.toggled.connect(lambda on, ws=extra_combos:
+                                      [wd.setVisible(on) for wd in ws])
         body = QWidget()
         bl = QVBoxLayout(body)
         bl.setContentsMargins(0, 0, 0, 0)
-        bl.addWidget(table, 1)
+        g = QGroupBox('Controller — buttons' if tab == 1
+                      else 'Controller — buttons & knob rotations')
+        gv = QVBoxLayout(g)
+        gv.setContentsMargins(12, 8, 12, 10)
+        gv.addLayout(grid)
+        bl.addWidget(g, 1)
 
         self.layout_widgets = getattr(self, 'layout_widgets', {})
         knobs = None
