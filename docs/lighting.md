@@ -68,6 +68,12 @@ writes t=1204.212 (fonts→Close), 1902.608 (side→2), 2043.388 (buttons→0),
 2053.394 (fonts→1), 2099.349 (side→2), 2109.305 (side→1), 2119.237 (side→0),
 2137.932 (center→0).
 
+The combo item lists (retranslateUi FUN_140028470) match the enums above:
+buttons ui+0x4b0 = `Solid color, Animation effects`; fonts ui+0x4d8 =
+`Close, Open`; side ui+0x510 = `Solid color, Solid color breathing effect,
+Gradient color, Gradient color breathing effect`; center ui+0x590 =
+`Solid color, Breathing effect`.
+
 ## Firmware-side lighting model
 
 From the decrypted firmware image (`work/flash_img.bin`, ARM Cortex-M4F, Nuvoton

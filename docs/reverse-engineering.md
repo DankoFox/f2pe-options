@@ -140,6 +140,9 @@ unchanged (`00` report-ID byte + 64-byte frame).
   base 10 → dev+0x210, then sets the next state fn via `FUN_140004020`:
   dev+0x2a0 ← dev+0x298, dev+0x298 ← rdx). dev+0x20e/0x210 are loaded from
   the `0x15` GET reply bytes 0..1 / 2..3 (u16 BE).
+- `FUN_140028470` = retranslateUi: combo items are set with `setItemText(idx,
+  translate("MainWindow", text))` via the thunk at 0x14004de38; all combo item
+  lists are tabulated in `docs/layout-blocks.md` (Steam) and `docs/lighting.md`.
 - UI entry points: `FUN_14001b640` (UpdateForSkystar_), `FUN_140028030` (file
   dialog), `FUN_140005010` (skystar loader).
 - App quirks: a success popup after every write blocks real mouse/keyboard

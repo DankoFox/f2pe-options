@@ -192,3 +192,19 @@ established. Paths: [protocol.md](protocol.md), [layout-blocks.md](layout-blocks
   SetFocus + SendKeys only after foreground + `HasKeyboardFocus` checks.
 - Note: GET `0x15`/`0x16`/`0x18` requests are len=2 (empty payload), only
   `0x06`/`0x0b` carry a `0x00` byte — corrected in `docs/protocol.md`.
+
+## 2027-01-01 — Steam combo item lists extracted
+
+- Static parse of retranslateUi `FUN_140028470` (`setItemText(index,
+  translate("MainWindow", …))` thunk @0x14004de38): PS4 button combos
+  (0x370/0x340/0x348/0x350/0x358/0x360/0x368) and the digital knob CCW/CW
+  combos (0x2f8/0x318/0x3b0/0x388) all share the same 30-item list
+  (0 Square, 1 Fork, 2 Circle, 3 Triangle, 4 L1, 5 R1, 6 L2, 7 R2, 8 L3,
+  9 R3, 10 Share, 11 Options, 12 Touch Pad, 13 PS button, 14 POV UP, 15 POV
+  Down, 16 POV Left, 17 POV Right, 18–25 stick directions, 26–29 L2 5th/R2
+  6th Axis L/R); analog knob combos (0x2e8/0x3c8) 6 items (LeftStick X/Y,
+  RightStick Z, Z rotate, L2 X rotate, R2 Y rotate). Defaults decode to
+  Square/Fork/Circle/Triangle/L1/R1/Options (Start = Options) and analog
+  indices 0/1. Other combos confirmed: mode 0x5a8 (4), effect combos
+  0x4b0/0x4d8/0x510/0x590, reverse-delay 0x280/0x3f8 (1..32 ms), mouse axis
+  0xf0/0x108 (X/Y). Tables in `docs/layout-blocks.md`, `docs/lighting.md`.

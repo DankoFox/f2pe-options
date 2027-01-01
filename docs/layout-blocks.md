@@ -67,14 +67,32 @@ FUN_140021d20 / FUN_1400227f0 (UI sync via FUN_1400220c0):
 | A3[14] | Right knob: analog = analog index + 0x1e; digital = CW combo `comboBoxRightKnobDigitalOutputCW`(0x388) index | |
 | A3[15] | unused (0) | |
 
-Default decode: A,B,C,D,FX_L,FX_R,Start = combo 0..5,11; both knobs analog
-(A3[7]=A3[11]=0), reverse off, left analog index 0x1e→0, right analog index
-0x1f→1. Combo item lists (populated in retranslateUi FUN_140028470): analog
-axis combos 0x2e8/0x3c8 = `LeftStick X-axis`, `LeftStick Y-axis`,
-`RightStick Z-axis`, `RightStick Z rotate-axis`, `L2 X rotate-axis`,
-`R2 Y rotate-axis` (6 items); digital combos contain `Square`, `Circle`,
-`Triangle`, … (full list not yet extracted; combo indexes 0x0b=11 etc. of the
-PS4 button combos not yet mapped to names — see [open-questions.md](open-questions.md)).
+Combo item lists (populated in retranslateUi FUN_140028470 with
+`setItemText(index, translate("MainWindow", …))`):
+
+- **Analog knob combos** — `comboBoxLeftKnobAnalogOutput` (ui+0x2e8) and
+  `comboBoxRightKnobAnalogOutput` (ui+0x3c8), 6 items: 0 `LeftStick X-axis`,
+  1 `LeftStick Y-axis`, 2 `RightStick Z-axis`, 3 `RightStick Z rotate-axis`,
+  4 `L2 X rotate-axis`, 5 `R2 Y rotate-axis`.
+- **PS4 button combos** — A/B/C/D/FX_L/FX_R/Start (ui+0x370/0x340/0x348/0x350/
+  0x358/0x360/0x368) — and the **digital knob combos** — left CCW/CW
+  (ui+0x2f8/0x318), right CCW/CW (ui+0x3b0/0x388) — all 15 share the same
+  30-item list:
+
+  `0 Square, 1 Fork, 2 Circle, 3 Triangle, 4 L1, 5 R1, 6 L2, 7 R2, 8 L3,
+  9 R3, 10 Share, 11 Options, 12 Touch Pad, 13 PS button, 14 POV UP,
+  15 POV Down, 16 POV Left, 17 POV Right, 18 LeftStick Left,
+  19 LeftStick Right, 20 LeftStick Up, 21 LeftStick Down,
+  22 RightStick Left, 23 RightStick Right, 24 RightStick Up,
+  25 RightStick Down, 26 L2 5th Axis Left, 27 L2 5th Axis Right,
+  28 R2 6th Axis Left, 29 R2 6th Axis Right`
+
+  ("Fork" is the app's own item text, presumably a typo for Cross.)
+
+Default decode: A,B,C,D,FX_L,FX_R,Start = idx 0..5,11 = Square, Fork, Circle,
+Triangle, L1, R1, **Options** (PS4 Start = Options); both knobs analog
+(A3[7]=A3[11]=0), reverse off, left analog index 0x1e→0 = LeftStick X-axis,
+right analog index 0x1f→1 = LeftStick Y-axis.
 
 ## The 12-byte token
 

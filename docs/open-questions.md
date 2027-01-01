@@ -40,38 +40,38 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   disassembly of the exe (2027-01-01).
 - Linux hidraw access (udev rule, 65-byte write), GUI with all tabs, packaging
   (wheel/sdist, PyInstaller tarball/AppImage/deb, AUR template, CI).
+- **Steam tab combo item lists extracted** (2027-01-01, from retranslateUi
+  FUN_140028470): PS4 button combos and the digital knob CCW/CW combos share
+  the same 30-item list (Square, Fork, Circle, Triangle, L1..R3, Share,
+  Options, Touch Pad, PS button, POV UP/Down/Left/Right, stick directions,
+  L2 5th/R2 6th Axis L/R); analog knob combos have 6 items — full tables in
+  [layout-blocks.md](layout-blocks.md).
 
 ## Still open
 
-1. **Steam tab combo item lists** — candidate item strings are already in the
-   exe `.rdata` at `0x140053024..`: `Square, Fork, Circle, Triangle, L1, R1, L2,
-   R2, L3, R3, Share, Options, Touch Pad, PS button, POV UP/Down/Left/Right,
-   LeftStick/RightStick Left/Right/Up/Down, L2 5th Axis Left/Right, R2 6th Axis
-   Left/Right` (analog axis list at `0x140052f90`: `LeftStick X/Y-axis,
-   RightStick Z-axis, RightStick Z rotate-axis, L2 X rotate-axis, R2 Y
-   rotate-axis`). Defaults `00 01 02 03 04 05 0b` would then be Square, Fork,
-   Circle, Triangle, L1, R1, Options (PS4 Start). Confirm the exact addItem
-   order in `FUN_140028470` and the digital knob CW/CCW combo list. Needed to
-   make the Steam tab editable. Live sync only.
-2. **`0x18`/`0x19` block** (30 B; firmware stores it at `0x20002350`), hidden
+1. **`0x18`/`0x19` block** (30 B; firmware stores it at `0x20002350`), hidden
    `0x13` timer (500 constant), `0x0b` GET → 1 byte.
-3. **The 12-byte token's generation rule** (firmware `0x0d` ignores it — stored
+2. **The 12-byte token's generation rule** (firmware `0x0d` ignores it — stored
    blindly); meaning of tab1 A[11..15] (firmware-owned, echoed back).
-4. **`0E8F:1223` control channel** — confirmed live that the vendor node is
+3. **`0E8F:1223` control channel** — confirmed live that the vendor node is
    still found by report descriptor in Keyboard mode; keep an eye on it.
-5. **`.cyacd2` support** (alternative Cypress PSoC bootloader format in the
+4. **`.cyacd2` support** (alternative Cypress PSoC bootloader format in the
    vendor file dialog) — not captured, unknown handling in the exe.
-6. **Firmware RE still to do**: input path / `0x10` reply generator at
+5. **Firmware RE still to do**: input path / `0x10` reply generator at
    `0x20001814`; QEI knob engine (IRQ84/85, `FUN_00003644`/`FUN_00003680`);
    lighting engine details; mode machine + USB identity descriptors; NVM
-   persistence map; bootloader (`0x0a` path, `SS900_FPS_BOOT` string).
-7. **Left/right pairing of the four gradient control points** in firmware
+   persistence map; bootloader (`0x0a` path, `SS900_FPS_BOOT` string); consumer
+   of the Breath Down Time value (`cfg+0x124`).
+6. **Left/right pairing of the four gradient control points** in firmware
    (`DAT_00009814`) — unresolved, so the GUI's V diagram places them by
    convention ([lighting.md](lighting.md)).
 
 ## Next steps (suggested order)
 
-1. Steam tab control — extract the combo item lists from `FUN_140028470`.
+1. Steam tab control — combo item lists are known now
+   ([layout-blocks.md](layout-blocks.md)); make the Steam tab editable in the
+   GUI (note: the tab-3 `0x0d` SET was never captured and Steam mode is
+   unreachable over USB — offline validation only).
 2. Optional GUI polish: redesign the layout closer to the original exe, in
    smaller sections.
 
