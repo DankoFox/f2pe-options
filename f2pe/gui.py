@@ -20,10 +20,11 @@ from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (QBrush, QColor, QFont, QIcon, QLinearGradient, QPainter,
                            QPen)
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
-    QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-    QPlainTextEdit, QProgressBar, QProxyStyle, QPushButton, QRadioButton, QScrollArea,
-    QSpinBox, QStyle, QTabWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog,
+    QFileDialog, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+    QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QProxyStyle, QPushButton,
+    QRadioButton, QScrollArea, QSpinBox, QStyle, QTabWidget, QTableWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from . import core as f2pe  # noqa: E402
@@ -762,72 +763,98 @@ class MainWindow(QMainWindow):
         return w
 
     def _build_tab_layout(self, tab):
-        """Keyboard & Mouse (tab 1) or Keyboard-only (tab 2) layout editor."""
+        """Keyboard & Mouse (tab 1) or Keyboard-only (tab 2) layout editor.
+
+        One compact table row per controller button (the table scrolls itself);
+        Key 2/3/4 columns are tucked behind the "extra key slots" toggle.
+        """
         w = QWidget()
         outer = QVBoxLayout(w)
+        outer.setContentsMargins(8, 8, 8, 8)
         notice = QLabel()
         notice.setWordWrap(True)
         notice.setStyleSheet('color: #f0d28a; background: #3a3220; padding: 10px; '
                              'border: 1px solid #6b5a30; border-radius: 4px;')
         outer.addWidget(notice)
-        scroll = QScrollArea(); scroll.setWidgetResizable(True)
-        inner = QWidget(); lay = QVBoxLayout(inner)
+
         names = BUTTONS_TAB1 if tab == 1 else BUTTONS_TAB2
         title = 'Keyboard & Mouse layout (0x0e/0x0d tab 1)' if tab == 1 \
             else 'Keyboard layout (0x0e/0x0d tab 2)'
-        help_lbl = QLabel(KEY_TAB_HELP + ('' if tab == 1 else
-            '\n\nThe last four rows map the rotation actions of the VOL-L and VOL-R knobs '
-            '(clockwise / counter-clockwise) in Keyboard-only mode.'))
-        help_lbl.setWordWrap(True)
-        help_lbl.setStyleSheet('color: #ccc; background: #2b2b2b; padding: 6px;')
-        lay.addWidget(help_lbl)
-        g = QGroupBox(title + ' — key mapping (each slot is a key; up to 4 held together)')
-        grid = QGridLayout(g)
+
+        top = QHBoxLayout()
+        top.addWidget(QLabel('<b>%s</b>' % title))
+        top.addStretch(1)
         extra_toggle = QCheckBox('Show extra key slots (Key 2–4)')
         extra_toggle.setToolTip('Unhide the Key 2/3/4 columns — up to 4 keys can be '
                                  'sent together when a button is held')
-        lay.addWidget(extra_toggle)
-        extra_widgets = []
-        for c, h in enumerate(['Controller button', 'Key 1 (main)', 'Key 2', 'Key 3',
-                               'Key 4', 'Record', 'Will send']):
-            lab = QLabel('<b>%s</b>' % h)
-            grid.addWidget(lab, 0, c)
-            if 2 <= c <= 4:
-                extra_widgets.append(lab)
+        top.addWidget(extra_toggle)
+        outer.addLayout(top)
+
+        help_lbl = QLabel('Pick a key per button, or Record… a real key press, then '
+                          'click Apply changes to write it to the controller. '
+                          'Hover for details.')
+        help_lbl.setWordWrap(True)
+        help_lbl.setStyleSheet('color: #aaa;')
+        help_lbl.setToolTip(KEY_TAB_HELP + ('' if tab == 1 else
+            '\n\nThe last four rows map the rotation actions of the VOL-L and VOL-R '
+            'knobs (clockwise / counter-clockwise) in Keyboard-only mode.'))
+        outer.addWidget(help_lbl)
+
+        table = QTableWidget(len(names), 7)
+        table.setHorizontalHeaderLabels(
+            ['Button', 'Key 1 (main)', 'Key 2', 'Key 3', 'Key 4', 'Will send', ''])
+        table.verticalHeader().setVisible(False)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        table.setAlternatingRowColors(True)
+        table.setShowGrid(False)
+        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        hh = table.horizontalHeader()
+        hh.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        hh.setStretchLastSection(True)
         self._preview_lbls = getattr(self, '_preview_lbls', {})
         previews = self._preview_lbls.setdefault(tab, [])
         spins = []
         for i, nm in enumerate(names):
+            it = QTableWidgetItem(nm)
+            it.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            fnt = it.font()
+            fnt.setBold(True)
+            it.setFont(fnt)
+            table.setItem(i, 0, it)
             row = []
-            grid.addWidget(QLabel('<b>%s</b>' % nm), i + 1, 0)
             for k in range(4):
                 cb = QComboBox()
                 for label, code in KEY_CHOICES:
                     cb.addItem(label, code)
                 cb.setToolTip('%s — key %d' % (nm, k + 1))
-                grid.addWidget(cb, i + 1, 1 + k)
-                if k >= 1:
-                    extra_widgets.append(cb)
+                table.setCellWidget(i, 1 + k, cb)
                 row.append(cb)
             b_rec = QPushButton('Record…')
             b_rec.setToolTip('Press a real key combination to fill this row')
             b_rec.clicked.connect(lambda _c=False, r=i, nm=nm, row=row:
                                   self._record_row(r, nm, row))
-            grid.addWidget(b_rec, i + 1, 5)
+            table.setCellWidget(i, 6, b_rec)
             pv = QLabel('-')
             pv.setStyleSheet('color: #9c9; font-family: monospace;')
-            grid.addWidget(pv, i + 1, 6)
+            table.setCellWidget(i, 5, pv)
             previews.append(pv)
             for cb in row:
                 cb.currentIndexChanged.connect(
                     lambda _=False, rr=row, p=pv, t=tab:
                     self._on_row_key_edit(rr, p, t))
             spins.append(row)
-        for wdg in extra_widgets:
-            wdg.setVisible(False)
+        table.resizeRowsToContents()
+        for c in (2, 3, 4):
+            table.setColumnHidden(c, True)
         extra_toggle.toggled.connect(
-            lambda on, ws=tuple(extra_widgets): [wdg.setVisible(on) for wdg in ws])
-        lay.addWidget(g)
+            lambda on, t=table: [t.setColumnHidden(c, not on) for c in (2, 3, 4)])
+        body = QWidget()
+        bl = QVBoxLayout(body)
+        bl.setContentsMargins(0, 0, 0, 0)
+        bl.addWidget(table, 1)
+
         self.layout_widgets = getattr(self, 'layout_widgets', {})
         knobs = None
         if tab == 1:
@@ -841,10 +868,7 @@ class MainWindow(QMainWindow):
             kh.addWidget(self.kb_rev_l, 0, 2)
             kh.addWidget(QLabel('VOL-R axis:'), 1, 0); kh.addWidget(self.kb_axis_r, 1, 1)
             kh.addWidget(self.kb_rev_r, 1, 2)
-            note = QLabel(KNOB_TAB_HELP)
-            note.setWordWrap(True); note.setStyleSheet('color: #aaa;')
-            kh.addWidget(note, 2, 0, 1, 3)
-            lay.addWidget(kg)
+            bl.addWidget(kg)
             knobs = (self.kb_axis_l, self.kb_rev_l, self.kb_axis_r, self.kb_rev_r)
         if tab == 2:
             ktg = QGroupBox('Knob time (reverse delay / hold time)')
@@ -859,14 +883,14 @@ class MainWindow(QMainWindow):
                 lb.setBuddy(wd)
                 row = kth.rowCount()
                 kth.addWidget(lb, row, 0); kth.addWidget(wd, row, 1)
-            lay.addWidget(ktg)
+            bl.addWidget(ktg)
             self.cb_rev.currentIndexChanged.connect(self._on_state_edit)
             self.sp_hold.valueChanged.connect(self._on_state_edit)
         self.lbl_fwown = QLabel('-')
         self.lbl_fwown.setWordWrap(True)
         self.lbl_fwown.setStyleSheet('color: #888; font-family: monospace;')
-        lay.addWidget(QLabel('Firmware-owned bytes (A[11..15]) and token — echoed back unchanged:'))
-        lay.addWidget(self.lbl_fwown)
+        bl.addWidget(QLabel('Firmware-owned bytes (A[11..15]) and token — echoed back unchanged:'))
+        bl.addWidget(self.lbl_fwown)
 
         btn_row = QHBoxLayout()
         b_apply = QPushButton('Apply changes')
@@ -876,15 +900,13 @@ class MainWindow(QMainWindow):
         b_def.setToolTip('Restore the default button/key mapping for this tab (opcode 0x0f)')
         b_def.clicked.connect(lambda: self._restore_clicked(tab))
         btn_row.addWidget(b_apply); btn_row.addWidget(b_def); btn_row.addStretch(1)
-        lay.addLayout(btn_row)
+        bl.addLayout(btn_row)
         self._btn_apply = getattr(self, '_btn_apply', {})
         self._btn_apply[tab] = b_apply
-        lay.addStretch(1)
-        scroll.setWidget(inner)
-        outer.addWidget(scroll)
+        outer.addWidget(body, 1)
         self.layout_widgets[tab] = {'spins': spins, 'knobs': knobs,
                                     'fwown': self.lbl_fwown,
-                                    'notice': notice, 'scroll': scroll,
+                                    'notice': notice, 'scroll': body,
                                     'mode': tab}
         self.tabs.addTab(w, 'Keyboard && Mouse' if tab == 1 else 'Keyboard')
 
@@ -920,12 +942,24 @@ class MainWindow(QMainWindow):
 
     def _on_row_key_edit(self, rowspins, preview, tab):
         self._refresh_row_preview(preview, rowspins)
-        if not self.loading and tab in self._btn_apply:
-            self._btn_apply[tab].setText('Apply changes ●')
+        if not self.loading:
+            self._mark_dirty(tab)
+
+    def _mark_dirty(self, tab):
+        """Loud unsaved-changes state: orange Apply button, bold, with a dot."""
+        b = self._btn_apply.get(tab) if getattr(self, '_btn_apply', None) else None
+        if b is None:
+            return
+        b.setText('Apply changes ●')
+        b.setStyleSheet('QPushButton { background: #e6a700; color: #1a1a1a; '
+                        'font-weight: bold; }')
 
     def _clear_dirty(self, tab):
-        if tab in self._btn_apply:
-            self._btn_apply[tab].setText('Apply changes')
+        b = self._btn_apply.get(tab) if getattr(self, '_btn_apply', None) else None
+        if b is None:
+            return
+        b.setText('Apply changes')
+        b.setStyleSheet('')
 
     def _build_tab_steam(self):
         """Steam layout editor (0x0e/0x0d tab 3, 17-byte block [03][A3])."""
@@ -1502,8 +1536,8 @@ class MainWindow(QMainWindow):
         cb.setCurrentIndex(idx)
 
     def _on_steam_edit(self, *_):
-        if not self.loading and 3 in self._btn_apply:
-            self._btn_apply[3].setText('Apply changes ●')
+        if not self.loading:
+            self._mark_dirty(3)
 
     def _apply_steam_block(self):
         if 3 not in self.blocks:

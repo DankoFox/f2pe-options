@@ -340,3 +340,16 @@ live-verifies the whole Steam path from Linux.
   hidden by default — the main use is Key 1 (main) + Record. Hidden slots
   still load/save/round-trip unchanged; the "Will send" preview keeps showing
   every key in the row. Docs: usage.md tab rows.
+
+- **GUI redesign (Keyboard & Mouse / Keyboard tabs)**: replaced the tall
+  one-widget-per-cell grid + outer scroll area with a compact QTableWidget —
+  one row per button (Button | Key 1 (main) | Will send | Record), alternating
+  row colors, self-scrolling; Key 2–4 are columns behind the same "Show extra
+  key slots" toggle. Mode gating now hides the whole body (table + knob groups
+  + Apply row) via a container widget, same as before. Help text reduced to a
+  one-liner with the full text in its tooltip.
+- **Loud unsaved-changes state**: "Apply changes" now turns orange, bold, and
+  gains a ● as soon as anything in the tab is edited (central `_mark_dirty`,
+  used by the key rows and the Steam tab); the style and dot clear after a
+  verified apply/restore. Previously it was just a barely-visible ● in the
+  text.
