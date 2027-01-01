@@ -316,6 +316,19 @@ logical max 255; match the 22-byte payload consumed by `FUN_00002adc`
 exactly. (A second same-shaped 34-byte descriptor at `0xca90` describes a
 31-usage/31-byte output report; it is not referenced by the eAcloud config.)
 
+**Live-verified 2027-01-02** (eAcloud mode, `0x06` HID Support=1, 22-byte
+interrupt OUT transfers to EP `0x03` at 5 Hz via libusb): bytes 0..6
+controlled the 7 button LEDs (`[255,0,255,0,255,0,255]` lit exactly BT-A,
+BT-C, FX-L, Start; all `128` visibly dimmed them), bytes 7..9/10..12/
+13..15/16..18 produced red/green/blue/yellow on the two side strips and
+Center1/Center2 as listed, nonzero direct side RGB overrode the fallback
+bytes, and forcing side RGB to `0,0,0` with bytes 19..21=white made both side
+strips white. After the reports stopped, normal lighting returned ~3000
+ticks later. HID Support was then restored to 0; no config/other state
+changed. (The eAcloud interface-1 HID class has no Linux hidraw node — no
+input endpoint; a test used usbfs/libusb after temporarily granting write
+access to the device's `/dev/bus/usb/...` node.)
+
 So **HID Support enables a PC/accessory host to drive the LEDs directly**
 through the otherwise-unused interface-1 OUT endpoint. `FUN_0000aba4` runs a
 3000-tick hold timer (`state+0x78` 1→2, counter `0x20000e1c`; on expiry calls

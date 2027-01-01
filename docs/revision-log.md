@@ -519,3 +519,16 @@ live-verifies the whole Steam path from Linux.
   changed in RAM only while USB identity/NVM remain old (appears bricked until
   replug or a normal 0x0c mode switch). Docs updated: firmware.md,
   open-questions.md.
+
+## 2027-01-02 — HID Support LED control live-verified
+
+- Enabled `0x06` HID Support in eAcloud and sent 22-byte interrupt OUT reports
+  to interface-1 endpoint `0x03` via libusb (temporary write access to the
+  usbfs node; no hidraw node exists for that interface). Verified all report
+  fields match firmware decode: button brightness bytes 0..6 (alternating
+  255/0 lit exactly BT-A, BT-C, FX-L, Start; 128 dimmed all), side A/B RGB
+  bytes 7..12, Center1/2 bytes 13..18, direct side RGB overrides fallback
+  bytes 19..21, and side RGB 000 falls back to bytes 19..21 (white). Reports
+  stopped → lighting reverted after ~3000 ticks. Restored HID Support=0 and
+  verified state back to original `00002d0800080800c800c8000401`; mode stayed
+  eAcloud. Docs updated: firmware.md, protocol.md, open-questions.md.

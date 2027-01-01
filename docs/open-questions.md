@@ -112,6 +112,13 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   (Left0→Left1, Right0→Right1) into two 7-pixel ramps at `0x200020fc` and
   `0x20002150`; `FUN_00000914` consumes them via LED arrays `0x20000d17` /
   `0x20000d1e`. See [lighting.md](lighting.md#firmware-side-lighting-model).
+- **HID Support LED control live-verified** (2027-01-02): in eAcloud with
+  HID Support=1, 22-byte OUT reports on interface-1 EP `0x03` directly drove
+  all LED groups exactly as decoded (button brightness scalars 0..6, side
+  strips A/B RGB 7..18, Center1/2, side fallback 19..21); timeout after
+  ~3000 ticks restored configured lighting. HID Support restored to 0 after
+  testing (state back to original). See
+  [firmware.md](firmware.md#hid-support-byte-cfg0x09--purpose-resolved).
 - **HID Support byte purpose + `0x10` input flag writer resolved** (2027-01-02):
   `FUN_00004f2c` debounces 7 GPIO inputs (`0x40004880` offsets 0/4/0x10/0x40/
   0x44/0x48/0x4c) into `state+0x104..+0x10a` (poll bytes 0..6), with
