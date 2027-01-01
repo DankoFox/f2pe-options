@@ -458,3 +458,25 @@ live-verifies the whole Steam path from Linux.
   detector `FUN_00005468` decoded; `.cyacd2` filter appears unused (no parser
   found). Docs updated: firmware.md, lighting.md, layout-blocks.md,
   protocol.md, open-questions.md, handoff banner.
+
+## 2027-01-02 — Firmware: HID Support purpose + 0x10 input flag writer
+
+- **HID Support (`cfg+0x09`) purpose found**: when mode != Steam and
+  `cfg+0x09==1`, USBD endpoint slot 4 handler `FUN_00001bdc` (INTSTS EPEVT4,
+  BUFSEG4 0x400c0540) receives host reports from eAcloud interface 1's HID OUT
+  endpoint `0x03` (64 B, report descriptor length 34 B), copies to state+0x79
+  (length state+0xb9), sets flag `0x20000bba`. `FUN_0000ab50` in eAcloud mode
+  compares against the previous report (state+0xba), sets `state+0x4c=2`, and
+  `FUN_00002adc` renders the LED output directly from the report: bytes 0..6 =
+  brightness scalars for 7 button LEDs; 7..9 / 10..12 = side strip A/B RGB
+  (LED arrays 0x20000d17 / 0x20000d1e); 13..15 / 16..18 = Center1/Center2 RGB
+  (array 0x20000d25); 19..21 = side fallback RGB; rendered in GRB order.
+  `FUN_0000aba4` holds the override for 3000 ticks then `FUN_00001860` restores
+  the configured lighting. Explains the live no-effect result in keyboard
+  modes (no EP 0x03) and Steam (explicit skip).
+- **0x10 poll flag bytes 0..6 writer found**: `FUN_00004f2c` (main-loop tick,
+  called from 0xc604) debounces 7 active-low GPIO inputs at `0x40004880`
+  offsets 0x00/0x4c/0x48/0x44/0x10/0x04/0x40 into state+0x104..+0x10a, with
+  debounce counters 0x20000bf4[0..6], callbacks 0x20000d88..da0 and anti-touch
+  gating (cfg+0x1cf, state+0xacc..0xad6). Docs updated: firmware.md,
+  protocol.md, open-questions.md.

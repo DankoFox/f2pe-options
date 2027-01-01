@@ -100,6 +100,16 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   (Left0→Left1, Right0→Right1) into two 7-pixel ramps at `0x200020fc` and
   `0x20002150`; `FUN_00000914` consumes them via LED arrays `0x20000d17` /
   `0x20000d1e`. See [lighting.md](lighting.md#firmware-side-lighting-model).
+- **HID Support byte purpose + `0x10` input flag writer resolved** (2027-01-02):
+  `FUN_00004f2c` debounces 7 GPIO inputs (`0x40004880` offsets 0/4/0x10/0x40/
+  0x44/0x48/0x4c) into `state+0x104..+0x10a` (poll bytes 0..6), with
+  anti-touch gating. `cfg+0x09=1` enables USBD EP-slot-4 handler
+  `FUN_00001bdc` = eAcloud interface-1 HID OUT endpoint `0x03`: a host report
+  drives LEDs directly via `FUN_00002adc` (bytes 0..6 button brightness, 7..18
+  side/Center RGB, 19..21 side fallback), reverting after 3000 ticks via
+  `FUN_00001860`. Keyboard/K&M descriptors lack EP 0x03 and Steam skips it,
+  matching the live no-effect result. See
+  [firmware.md](firmware.md#hid-support-byte-cfg0x09--purpose-resolved).
 - **Input/QEI, config persistence, bootloader region** (2027-01-01):
   QEI sample handlers `0x8b68`/`0x8c2c` write state+0x10b..0x10e so the 0x10
   poll returns raw QEI0/QEI1 16-bit values big-endian at payload bytes 7..10;
@@ -119,13 +129,11 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
    path were found; the known loader requires 0x4B000-byte `.skystar` with
    JSON, so `.cyacd2` appears to be an unused filter entry. Confirm only if a
    sample `.cyacd2` file becomes available.
-3. **HID Support byte (`cfg+0x09`) purpose** — firmware stores and validates
-   it, but live tests show no behavioral change; consumer not identified.
-4. **Input flag writer / USB descriptors**: bytes 0..6 of the 0x10 poll
-   (`state+0x104..+0x10a`) are read by font LED code but their writer in the
-   USB/input path was not isolated (undecoded 0x8520 region); exact physical
-   chord/GPIO mapping of `FUN_00005468` mode combo detector not decoded.
-5. **Bootloader string origin**: app image holds `SS900_FPS_BOOT` at 0x362c
+3. **Mode-combo detector physical mapping**: `FUN_00005468` is decoded
+   structurally (GPIO `0x40004880`, 3000-tick hold, target mode write), but the
+   exact physical chord/GPIO-bit mapping was not decoded; USB identity
+   descriptors are only partially documented (endpoint sets known).
+4. **Bootloader string origin**: app image holds `SS900_FPS_BOOT` at 0x362c
    (pointer 0x20001998); full live suffix `_V001_RC_20230424` is supplied at
    runtime, static origin unresolved.
 

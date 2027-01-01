@@ -169,6 +169,10 @@ handler 0x423b). Distinct MemManage/BusFault/UsageFault vectors → Cortex-M4F.
 | 0x8098 | 0x20002379 | layout tab1 C[0..20] (0x15 B = cfg+0x18d); tab2 @+0x21 = 0x2000239a (cfg+0x1ae, 0x21 B) |
 | 0x809c / 0x8494 | 0x20001714 | misc state (0x980.. op 0x13; 0x9c0/0x9c4/0x9d4 animation; 0x9d9 dirty flag; 0x9e0.. QEI debounce) |
 | 0x8488 | 0x20001814 | poll input state = state+0x100 (handler copies state+0x104/+0x108/+0x10c/+0x10e) |
+| 0x5344 | 0x20001714 | state base (also in 0x53xx/0x58xx/... literals) |
+| 0x5334 | 0x40004880 | GPIO pin-data base for the 7 button inputs read by `FUN_00004f2c` |
+| 0x5330 | 0x20000bf4 | button debounce counters (7 bytes), plus 0x20000c02 stable flags and 0x20000bfb shadow |
+| - | `0x20000bba` | HID Support report-received flag (set by `FUN_00001bdc`, cleared by `FUN_0000ab50`) |
 | 0x8490 | 0x20002228 | lighting table (config+0x3c), 5 × 0x30 |
 | 0x8498 | 0x20002350 | 30-byte block for 0x18/0x19 (cfg+0x164) |
 | 0x849c | 0x42c80000 | float 100.0 |
@@ -229,10 +233,70 @@ bytes 8..9 = state+0x10c..+0x10d, byte 10 = state+0x10e.
 The two QEI sample handlers (`0x8b68` left, `0x8c2c` right) write:
 left high byte → +0x10b, left low byte → +0x10c; right high → +0x10d,
 right low → +0x10e. So poll bytes 7..8 = raw left QEI 16-bit value big-endian
-and bytes 9..10 = raw right QEI 16-bit value big-endian. Bytes 0..6 are
-input/flag bytes at +0x104..+0x10a (read by font/button LED code `0x4320` /
-`0x90f4` as per-group active flags); the exact writer of those bytes in the
-USB/input ISR path was not isolated (the 0x8520 region is unanalyzed).
+and bytes 9..10 = raw right QEI 16-bit value big-endian. Bytes 0..6 are the
+debounced button/digital-input flags at +0x104..+0x10a.
+
+**Writer of bytes 0..6 = `FUN_00004f2c`** (called every main-loop tick from
+`0xc604`): on each new tick (`0x20000bec` vs shadow `0x20000cb8`) it debounces
+7 active-low GPIO inputs read from `0x40004880` using counters at
+`0x20000bf4[0..6]`, then writes stable states (`raw ^ 1`) to:
+
+| state byte | poll byte | GPIO offset |
+|---|---|---|
+| +0x104 | 0 | +0x00 |
+| +0x105 | 1 | +0x4c |
+| +0x106 | 2 | +0x48 |
+| +0x107 | 3 | +0x44 |
+| +0x108 | 4 | +0x10 |
+| +0x109 | 5 | +0x04 |
+| +0x10a | 6 | +0x40 |
+
+It mirrors each state to `0x20000c02[0..6]` and invokes function-pointer
+callbacks `0x20000d88..0x20000da0` on transitions; with anti-touch enabled
+(cfg+0x1cf==1) it also runs release-delay counters state+0xacc/+0xad0/+0xad4
+(and flags +0xace/+0xad2/+0xad6) gating the last three buttons. The poll
+bytes are consumed by the font/button LED code (`0x4320`/`0x90f4`) and the
+lighting engines as per-button active flags.
+
+### HID Support byte (`cfg+0x09`) — purpose resolved
+
+`FUN_00001bdc` is the USBD endpoint handler for hardware EP slot 4
+(`USBD_INTSTS` EPEVT4 = bit 20, BUFSEG4 at `0x400c0540` + SRAM base
+`0x400c0100`, length register +4). In the eAcloud descriptor (config @
+`0xd91d`) this is **interface 1's HID OUT endpoint `0x03`** (HID report
+descriptor length 34 B, 64-byte interrupt OUT). The handler is gated by:
+
+```
+if (mode != 3 /* Steam */ && cfg+0x09 == 1 /* HID Support */) { read report ... }
+```
+
+and on a packet copies up to 64 bytes into state+0x79 with length at
+state+0xb9, sets flag `0x20000bba`, and resets endpoint length to 0x40.
+`FUN_0000ab50` consumes the flag (`state+0x78=1`); in eAcloud mode (`cfg+0==0`)
+if the packet differs from the previous report (state+0xba, memcmp of length)
+it sets `state+0x4c=2` and copies it to state+0xba. State+0x4c==2 switches the
+LED update path (`FUN_0000a360`) to `FUN_00002adc`, which renders the output
+LED buffer `0x20002fbc` directly from the report (in GRB channel order):
+
+| report bytes | meaning |
+|---|---|
+| 0..6 | brightness scalars 0..255 for the 7 button LEDs (BT-A/B/C/D/FX_L/FX_R/Start); each scales the configured colour's V by byte/255 |
+| 7..9 | RGB direct colour for side strip group A (LED-index array `0x20000d17`, same as Left gradient output) |
+| 10..12 | RGB direct colour for side strip group B (LED-index array `0x20000d1e`, Right gradient output) |
+| 13..15 | RGB direct colour for Center1 (lighting entry 10 / array `0x20000d25[0]`) |
+| 16..18 | RGB direct colour for Center2 (lighting entry 11 / array `0x20000d25[1]`) |
+| 19..21 | fallback RGB for a side strip whose 7..9 / 10..12 triple is all zero |
+| 22..63 | not consumed by the renderer |
+
+So **HID Support enables a PC/accessory host to drive the LEDs directly**
+through the otherwise-unused interface-1 OUT endpoint. `FUN_0000aba4` runs a
+3000-tick hold timer (`state+0x78` 1→2, counter `0x20000e1c`; on expiry calls
+`FUN_00001860`, which restores working button colours from cfg and sets
+state+0x4c=1, then rescans the GPIO buttons into `0x20000c02` and sets
+state+0x9d9=1). Keyboard-only/K&M descriptors have no EP `0x03`, and Steam
+mode skips the handler, explaining why live toggling in those modes showed
+no effect; the "Spixxtxxls" tooltip is consistent with an external HID LED
+controller accessory.
 
 QEI handlers `0x8b68`/`0x8c2c` operate on a 16-bit sample: bit 9 = new sample
 flag, bit 8 = direction; debounce counter (state+0x9e2/+0x9e3, reset on
