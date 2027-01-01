@@ -501,3 +501,21 @@ live-verifies the whole Steam path from Linux.
   Keyboard/Steam after 3000 ticks; Start+FX-L+FX-R alone = show current mode;
   function returns early in eAcloud when anti-touch is enabled. Docs updated:
   firmware.md, open-questions.md.
+
+## 2027-01-02 — Correction: TMR0 ISR consumers + mode-switch overlap bug
+
+- Found the TMR0 ISR (`IRQ32` vector `0xf02d`; file offset `0xb02c`):
+  increments tick `0x20000bec`, decrements state+0x18 (mode-switch countdown),
+  state+8, state+0x984 (0x13 trigger countdown, clears state+0x980 flag at 0),
+  and state+0x9d4 (cfg+0x180 hold countdown; while nonzero forces
+  state+0x9c4=4). Corrected earlier "write-only/dead" claims: 0x13's
+  +0x980/+0x984 and cfg+0x180 are live timer-driven state; +0x981/+0x983
+  still have no readers found.
+- Documented mode-switch state machine and a real overlap bug: adding an
+  extra BT button before the 3-button show-current-mode countdown finishes
+  causes `FUN_0000172c` to apply cfg mode and then overwrite state+3 from 2 to
+  3 in the same call. On release state+3==2 is missed, so state+0x280 never
+  runs, `FUN_0000a26c(1)` is never called and no reset happens: cfg mode is
+  changed in RAM only while USB identity/NVM remain old (appears bricked until
+  replug or a normal 0x0c mode switch). Docs updated: firmware.md,
+  open-questions.md.

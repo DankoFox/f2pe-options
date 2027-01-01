@@ -76,13 +76,25 @@ History of how each item was resolved: [revision-log.md](revision-log.md).
   ENTER, baseline-subtracted raw-report capture on the hidraw node). Purpose
   unknown; the "Spixxtxxls" accessory tooltip guess is unverified. The device
   was restored to eAcloud, HID off, after testing.
-- **Hidden opcode semantics resolved** (2027-01-01): the `0x18`/`0x19` six
-  floats (cfg+0x164..+0x178) are stored/echoed but have no firmware reader;
-  tail cfg+0x17c (40) and cfg+0x17e (240) drive the Start-button 13-LED
-  sequence/fade in `FUN_000058a4`; cfg+0x180 (100) is copied to never-read
-  state+0x9d4; init forces the tail values every boot. `0x13`'s 6-field state
-  block at `0x20001714+0x980` is write-only/dead. Details in
+- **Hidden opcode semantics resolved** (2027-01-01, corrected 2027-01-02):
+  the `0x18`/`0x19` six floats (cfg+0x164..+0x178) are stored/echoed but have
+  no firmware reader; tail cfg+0x17c (40) and cfg+0x17e (240) drive the
+  Start-button 13-LED sequence/fade in `FUN_000058a4`; cfg+0x180 (100) is
+  copied to state+0x9d4, decremented by the TMR0 ISR which sets state+0x9c4=4
+  while nonzero; `0x13`'s state+0x984 countdown (500) is decremented by the
+  TMR0 ISR and clears the +0x980 flag at expiry. Init forces tail values every
+  boot. Details in
   [firmware.md](firmware.md#the-0x1819-block-30-b-and-0x13-hidden-trigger--decoded-2027-01-01).
+- **Mode-switch state machine + show-mode overlap hazard** (2027-01-02):
+  TMR0 ISR (`0xb02c`) decrements state+0x18; `FUN_0000172c` applies cfg mode
+  (`state[0]-1`) and sets state+3=2 (or state+3=3 for show-mode); chord
+  release sets state+0x280=50, `FUN_00001adc` saves NVM via `FUN_0000a26c(1)`,
+  waits 500 ticks and resets the chip. If an extra BT button is added before
+  the show-mode state+0x1c countdown finishes, `state+3=2` is overwritten by
+  3 in the same `FUN_0000172c` call, so the save/reset is skipped: live cfg
+  mode changes in RAM but NVM and USB identity stay old until replug/0x0c
+  mode switch. See
+  [firmware.md](firmware.md#mode-combo-detector-fun_00005468).
 - **Layout token + tab1 A[11..15]** (2027-01-01): the 12-byte token is stale
   tail of the static 64-byte reply buffer (`0x20003a34+0x29..+0x34`, previous
   reply's AES ciphertext), live-proven; 0x0e never writes it and 0x0d tab 1

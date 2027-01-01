@@ -111,8 +111,9 @@ handler 0x423b). Distinct MemManage/BusFault/UsageFault vectors → Cortex-M4F.
   input state from state+0x104..+0x10e, see §3); 0x11 SET lighting
   (`0x20002228+sub*0x30`; sub<5; sub==4 →
   `FUN_00009504`/`FUN_00001698`/`FUN_0000a26c(1)`), 0x12 GET; 0x13 hidden SET
-  (write-only dead state @0x20001714+0x980: byte 1, u16 BE frame[3..4] →
-  +0x981, byte frame[5] → +0x983, u32 500 → +0x984; no readers found); 0x14/0x15
+  (state @0x20001714+0x980: byte 1, u16 BE frame[3..4] → +0x981, byte
+  frame[5] → +0x983, u32 500 → +0x984; TMR0 ISR decrements +0x984 and clears
+  +0x980 at expiry; +0x981/+0x983 have no readers found); 0x14/0x15
   edit pair = **Breath Down Time** (BE u16 id @cfg+0x15e = `0x0008`, value ms
   @cfg+0x160; handlers 0x815a/0x8184; both consumed by the lighting engines,
   see §5); 0x16/0x17 lighting-effect modes (4 mode bytes stored at
@@ -204,7 +205,7 @@ Config block @0x200021ec (`0x1d0` = 464 B, copied from flash 0x38000 at boot):
 | +0x164..+0x178 | six LE floats of the 0x18/0x19 block (defaults 0,1,1,120,1,1; unconsumed) |
 | +0x17c | u16 sequence trigger interval (init forces 40) |
 | +0x17e | u16 sequence fade divisor (init forces 240) |
-| +0x180 | u16 sequence post-fade parameter (init forces 100; consumed into write-only state+0x9d4) |
+| +0x180 | u16 sequence post-fade hold count (init forces 100; copied to state+0x9d4 and decremented by the TMR0 ISR, which sets state+0x9c4=4 while it runs) |
 | +0x182 | u16 keyboard hold time (wire BE u16, default 200, 1..999) |
 | +0x184 | u8 Steam reverse delay (default 8, 0..200) |
 | +0x186 | u16 Steam hold time (wire BE u16, default 200, 1..999) |
@@ -368,6 +369,32 @@ the physically documented behavior (Start+FX-L+FX-R+BT-A leaves Steam to
 eAcloud; BT-B/C/D select K&M/Keyboard/Steam; Start+FX-L+FX-R alone shows the
 current mode).
 
+**Countdown / reboot sequence (and the show-mode overlap bug):** the TMR0
+ISR (`0xb02c`) decrements the request timer `state+0x18` once per tick.
+`FUN_0000172c` (main loop) checks when it reaches 0:
+
+1. If `state[0] != 0`: copies `cfg+0 = state[0] - 1`, sets `state[3] = 2`
+   and clears `state[0]`.
+2. If `state+0x1c == 1`: clears `state+0x1c` and sets `state[3] = 3`.
+3. On chord release, `FUN_00005468`'s reset path sees `state[3] == 2` →
+   sets `state+0x280 = 0x32` (50) and clears `state[3]`.
+4. `FUN_00001adc` counts `state+0x280` down; when it hits 0 it calls
+   `FUN_0000a26c(1)` (NVM save + LED commit), waits 500 ticks (`0x20000bec`),
+   then writes `SYSRESETREQ` to `0xE000ED0C` (software reset) — this is the
+   automatic "reflash"/reboot, no replug needed.
+
+If the 3-button **show current mode** chord (which sets `state+0x1c = 1`)
+is followed *too quickly* by adding an extra BT button for a mode switch, both
+step 1 and step 2 fire in the same `FUN_0000172c` call: step 2 overwrites
+`state[3] = 2` with `3`. On release the `state[3] == 2` branch is skipped, so
+`state+0x280` never starts: step 1 has already changed the live `cfg+0` in
+RAM, but `FUN_0000a26c(1)` is never called and the chip never resets. The
+device then runs with the new mode value in RAM while still enumerated under
+the old USB identity (looks stuck/broken); unplugging/replugging reloads the
+old saved NVM config/mode, and a normal 0x0c mode switch also fixes it. Wait
+for the show-mode countdown to finish (or avoid chaining the show-mode step
+and instead hold the full 4-button chord directly).
+
 ### USB descriptor tables in the image
 
 | mode | device descriptor | config descriptor | interfaces / endpoints / report descriptors |
@@ -418,7 +445,7 @@ layout:
 |---|---|---|---|
 | 0 | 24 | `0x20002350` (= cfg+0x164) | six LE f32: `0.0, 1.0, 1.0, 120.0, 1.0, 1.0` |
 | 24 | 4 | cfg+0x17c (u16) + cfg+0x17e (u16) | `28 00 f0 00`: trigger interval 40, fade divisor 240 |
-| 28 | 2 | cfg+0x180 | `64 00` (LE u16 100) |
+| 28 | 2 | cfg+0x180 | `64 00` (LE u16 100; post-fade hold count) |
 
 - `0x18` GET (handler 0x824e): `memcpy` 24 B from `0x20002350` to the reply,
   then copies the u32 at cfg+0x17c and u16 at cfg+0x180; reply length 0x1e.
@@ -437,15 +464,18 @@ layout:
   `brightness(cfg+4) * cfg+0x8c / (float)(cfg+0x17e >> 3)` (default 30 steps)
   and state 3 decrements 13 LED intensities until the first reaches 0, then
   copies u16 cfg+0x180 to state+0x9d4 and sets dirty flag state+0x4c=1.
-  `state+0x9d4` is never read anywhere (dead), and state value 4 is never
-  stored to state+0x9c4, so that branch is unreachable. Config init
-  overwrites cfg+0x17c/+0x17e/+0x180 to 40/240/100 every boot, so 0x19 writes
-  to the tail cannot persist a reboot.
+  The **TMR0 ISR** (vector IRQ32 `0xf02d`; file offset `0xb02c` in the base-0
+  image) then decrements state+0x9d4 each tick; while it remains nonzero it
+  sets state+0x9c4=4, so state 4 is reachable and `FUN_00001830` +
+  `FUN_000090f4` run during the 100-tick hold window. Config init overwrites
+  cfg+0x17c/+0x17e/+0x180 to 40/240/100 every boot, so 0x19 writes to the tail
+  cannot persist a reboot.
 - `0x13` (handler 0x8136): sets byte `1` at `0x20001714+0x980`, stores
   frame[3..4] as BE u16 at +0x981, frame[5] at +0x983, and the constant
-  `0x1f4` (500) as u32 at +0x984; acks with no validation. **Write-only /
-  dead**: no reader of +0x980..+0x984 exists in decoded or undecoded regions
-  and no literal points there. Never send.
+  `0x1f4` (500) as u32 at +0x984; acks with no validation. **The TMR0 ISR**
+  decrements u32 +0x984 each tick and, when it reaches 0, clears the flag byte
+  at +0x980 to 0; +0x981/+0x983 still have no readers found (so this behaves
+  like a 500-tick one-shot trigger/status). Never send.
 - The earlier config-map offsets `+0x140/+0x144` were a base slip — they are
   offsets from the lighting-table base `0x20002228` (`+0x140` = `0x20002368`
   = cfg+0x17c).
@@ -456,7 +486,7 @@ tool's named commands:
 | op | what it does | why it is forbidden |
 |---|---|---|
 | `0x0a` | flash writer for the **bootloader region** (flash 0x0..0x3000): type1 erases 0x0..0x3000 and stores expected length; type2 writes chunks at frame offset directly (no base); type3 verifies flash 0..len and reboots; type `0x0a` in payload[0] is a reboot request (0x732c) | can brick the bootloader |
-| `0x13` | hidden timer/state trigger (state @0x20001714+0x980: 1, u16 BE frame[3..4], byte frame[5], u32 500); write-only/dead | unused in this build |
+| `0x13` | hidden 500-tick timer trigger (state @0x20001714+0x980 flag 1, +0x984 countdown 500 decremented by TMR0 ISR, clears flag at 0; +0x981/+0x983 unread) | unused by app; semantics of u16/u8 fields unknown |
 | `0x19` | hidden SET twin of 0x18 (writes 24 B @0x20002350 = cfg+0x164 + u32 cfg+0x17c + u16 cfg+0x180, re-renders LEDs); tail only affects Start animation | reserved/experimental |
 | `0x09` | GET → bootloader version string (@RAM 0x20001998) | harmless (read-only); the only hidden op that was probed live |
 
