@@ -388,6 +388,13 @@ class DeviceWorker(QThread):
         dev.set(0x06, payload)
         return {'sent': payload, 'state': dev.get(0x06, b'\x00')}
 
+    def op_set_edit(self, ms):
+        dev = self._ensure_dev()
+        payload = f2pe.build_edit(ms)
+        dev.set(0x14, payload)
+        raw = dev.get(0x15, b'')
+        return {'sent': payload, 'reply': raw, 'value': f2pe.parse_edit(raw)}
+
     def op_set_lighting(self, sub, floats):
         dev = self._ensure_dev()
         payload = f2pe.build_lighting(sub, floats)
@@ -563,6 +570,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle('F2PE Options — FAUCETWO Portable (Linux native)')
         self.resize(980, 820)
         self.state = None
+        self.bulb_time = None
         self.blocks = {}
         self.lighting = []          # list of 5 lists of 12 floats
         self.lighting_mode = None   # bytes(4)
@@ -663,6 +671,10 @@ class MainWindow(QMainWindow):
         grid = QGridLayout(g1)
         self.cb_bulbs = QCheckBox('Bulbs Effect')
         self.sp_bright = QSpinBox(); self.sp_bright.setRange(0, 100); self.sp_bright.setSuffix(' %')
+        self.sp_bulb_time = QSpinBox()
+        self.sp_bulb_time.setRange(50, 5000)
+        self.sp_bulb_time.setSuffix(' ms')
+        self.sp_bulb_time.setSingleStep(50)
         self.cb_hid = QCheckBox('HID Support')
         self.sp_deb = QSpinBox(); self.sp_deb.setRange(0, 30); self.sp_deb.setSuffix(' ms')
         self.cb_anti = QCheckBox('FX-R+FX-L+START Anti-accidental touch')
@@ -671,6 +683,8 @@ class MainWindow(QMainWindow):
         tips = {
             self.cb_bulbs: 'Button bulb glow/flash effect',
             self.sp_bright: 'Button bulb brightness, 0–100',
+            self.sp_bulb_time: 'Bulbs Effect (breath) time in ms — opcode 0x14 SET / '
+                                '0x15 GET (device default 500)',
             self.cb_hid: 'HID support for Spixxtxxls',
             self.sp_deb: 'Key debounce time in ms',
             self.cb_kd: 'Knob (KD) debounce — raise to 4–5 ms if a knob is erratic',
@@ -692,13 +706,15 @@ class MainWindow(QMainWindow):
         # right column = label + control; last row spans the full width.
         grid.addWidget(self.cb_bulbs, 0, 0, 1, 2)
         add_labeled(0, 2, 'Brightness', self.sp_bright, tips[self.sp_bright])
+        add_labeled(0, 4, 'Bulbs Effect time', self.sp_bulb_time, tips[self.sp_bulb_time])
         grid.addWidget(self.cb_hid, 1, 0, 1, 2)
         add_labeled(1, 2, 'Debounce Time', self.sp_deb, tips[self.sp_deb])
         add_labeled(2, 0, 'Keyboard Debounce (KD)', self.cb_kd, tips[self.cb_kd])
         add_labeled(2, 2, 'Sensitivity', self.cb_sens, tips[self.cb_sens])
-        grid.addWidget(self.cb_anti, 3, 0, 1, 4)
+        grid.addWidget(self.cb_anti, 3, 0, 1, 6)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
+        grid.setColumnStretch(5, 1)
         lay.addWidget(g1)
 
         g2 = QGroupBox('Other device blocks (read-only)')
@@ -726,6 +742,7 @@ class MainWindow(QMainWindow):
                         (self.sp_deb, 'valueChanged'), (self.cb_sens, 'currentIndexChanged'),
                         (self.cb_kd, 'currentIndexChanged')]:
             getattr(wd, sig).connect(self._on_state_edit)
+        self.sp_bulb_time.valueChanged.connect(self._on_bulb_time_edit)
 
         self.globe_panel = w
         return w
@@ -1280,6 +1297,7 @@ class MainWindow(QMainWindow):
         mode_name = MODE_NAMES[mode] if mode is not None else 'unknown mode'
         self._set_status('Connected: %s   %s   (%s%s)' % (self.version, b.get('path'), mode_name, idtxt), '#4caf50')
         self._populate_state(b['state'])
+        self._populate_bulb_time(b['v15'])
         self._populate_blocks(b['blocks'])
         self._populate_lighting(b['lighting'])
         self._populate_light_mode(b['lighting_mode'])
@@ -1335,6 +1353,36 @@ class MainWindow(QMainWindow):
         if all(d[k] == self.state[k] for k in d):
             return
         self._submit('set_state', d, cb=self._on_state_set)
+
+    def _populate_bulb_time(self, raw):
+        ms = f2pe.parse_edit(raw)
+        if ms is None:
+            return
+        self.loading = True
+        try:
+            self.bulb_time = ms
+            self.sp_bulb_time.setValue(min(max(ms, self.sp_bulb_time.minimum()),
+                                            self.sp_bulb_time.maximum()))
+        finally:
+            self.loading = False
+
+    def _on_bulb_time_edit(self, *_):
+        if self.loading or self.bulb_time is None:
+            return
+        ms = self.sp_bulb_time.value()
+        if ms == self.bulb_time:
+            return
+        self._submit('set_edit', ms, cb=self._on_edit_set)
+
+    def _on_edit_set(self, res):
+        ms = res.get('value')
+        self.log_line('0x14 SET %s -> ack, readback %s (%s ms)'
+                      % (res['sent'].hex(), res['reply'].hex(), ms if ms is not None else '?'))
+        if ms is None:
+            self._set_status('Bulbs Effect time: unexpected 0x15 readback %s' % res['reply'].hex(),
+                            '#e6a700')
+        else:
+            self._populate_bulb_time(res['reply'])
 
     def _on_state_set(self, res):
         self.log_line('0x06 SET %s -> ack, readback %s' % (res['sent'].hex(), res['state'].hex()))

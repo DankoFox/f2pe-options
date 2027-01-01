@@ -79,6 +79,7 @@ result by readback. The GUI never sends a SET from the UI thread.
 | Global state (`0x06`) | `state_get`, `state_set`, `parse_state`, `build_state`, `STATE_FIELDS`, `REVERSE_DELAY_MS`, `SENSITIVITY_NAMES`, `KB_DEBOUNCE_NAMES` |
 | Layout blocks (`0x0d`/`0x0e`) | `parse_block`, `build_block(tab, A, C, B)`, `TAB_NAMES`, `key_name`, `_KEY_NAMES` |
 | Lighting (`0x11`/`0x12`/`0x17`) | `parse_lighting`, `build_lighting(sub, floats)`, `commit_lighting(dev)`, `SWATCH_NAMES`, `SWATCH_SUB_COUNT`, `EFFECT_NAMES`, `LIGHTING_MODE_DEFAULT` |
+| Edit field (`0x14`/`0x15`) | `parse_edit(raw)` (raw → ms, `None` for foreign ids), `build_edit(ms)` (→ `00 08 <u16 BE>`) |
 | Firmware | `load_firmware(path)` → `(json_info, image)`, `flash_frames(img)`, `flash_selftest()` |
 | CLI | `main()`, `cmd_*` per subcommand |
 

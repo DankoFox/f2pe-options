@@ -55,7 +55,7 @@ def main():
             ok = payload[0] in (0xff, 1, 2, 3)
         elif op == 0x14 and len(payload) == 4:
             kind = 'edit'
-            ok = payload[0] == 0 and payload[1] == 8
+            ok = f2pe.build_edit(f2pe.parse_edit(payload)) == payload
         if kind is None:
             continue
         counts[kind] = counts.get(kind, 0) + 1
@@ -98,6 +98,15 @@ def main():
     if f2pe.parse_block(p3) != (3, a3, b'', None):
         bad += 1
         print('MISMATCH parse_block tab 3 round-trip')
+
+    # bulbs-effect time (opcode 0x14/0x15): live-verified device default 500 ms
+    if (f2pe.build_edit(500) != bytes.fromhex('000801f4')
+            or f2pe.parse_edit(bytes.fromhex('000801f4')) != 500):
+        bad += 1
+        print('MISMATCH edit helpers (0x14/0x15)')
+    if f2pe.parse_edit(bytes.fromhex('000901f4')) is not None:
+        bad += 1
+        print('MISMATCH parse_edit accepted foreign id')
 
     print('offline selftest:', ', '.join('%s=%d' % kv for kv in sorted(counts.items())),
           '->', 'ALL OK' if bad == 0 else '%d BAD' % bad)

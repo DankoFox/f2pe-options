@@ -16,7 +16,7 @@ mode switch, and the UI disables when the controller is unplugged.
 
 | tab | what it does |
 |---|---|
-| *(Globe setup panel)* | Always visible because it applies to every mode: Bulbs Effect, Brightness, HID Support, Debounce Time, KD Debounce, Sensitivity, FX-R+FX-L+START anti-accidental touch — applied on change with readback verification |
+| *(Globe setup panel)* | Always visible because it applies to every mode: Bulbs Effect, Brightness, Bulbs Effect time (ms, op 0x14/0x15), HID Support, Debounce Time, KD Debounce, Sensitivity, FX-R+FX-L+START anti-accidental touch — applied on change with readback verification |
 | Keyboard && Mouse | Key mapping per button (up to 4 simultaneous keys: Key 1 main + Keys 2–4, readable key-name pickers), **Record…** captures a real key combination, VOL-L/VOL-R axis + reverse; apply / restore defaults |
 | Keyboard | Key mapping for the keyboard-only layout (7 buttons + 4 knob-rotation actions VOL-L/VOL-R CW/CCW, key-name pickers), **Knob time** group (Reverse Delay + Hold Time), Record… capture, apply / restore defaults |
 | Steam | PS4 button mapping for the Steam layout: BT-A…BT-D, FX-L, FX-R, START map to PS4 actions (30-item combo), and both knobs run in analog (stick-axis) or digital (rotation-action) mode with reverse; apply / restore defaults. Fields per [layout-blocks.md](layout-blocks.md#tab-3--steam) |
@@ -46,7 +46,7 @@ f2pe knob [--offset N]              # layout-tab block 0x0e 01 (read-only)
 f2pe knob-set --tab 3 --byte 1=1    # layout block RMW; --tab 1|2|3 (3 = Steam),
                                     #   0-based payload index 1 = A[0] (Square->Fork)
 f2pe mode eacloud|km|keyboard|steam  # switch mode (the device reboots)
-f2pe edit 250                       # numeric edit field (op 0x14)
+f2pe edit 250                       # Bulbs Effect time in ms (op 0x14, readback-verified)
 f2pe restore                        # restore defaults
 f2pe get 18 [hex]                   # raw GET
 f2pe set <op> <hex>                 # raw SET — see the warning below
@@ -64,7 +64,7 @@ f2pe selftest                       # offline flash-frame self-test (needs the a
 | `lighting-mode` | GET `0x16` / SET `0x17`; `--set b0,b1,b2,b3` = fonts, buttons, side, center (values in [lighting.md](lighting.md#effect-modes-0x16-get--0x17-set)) |
 | `knob` / `knob-set` | layout-tab block; `knob-set [--tab 1\|2\|3] --byte idx=value` (0-based into the payload: 0=tab, 1..16=A; byte 0 is rejected) does GET→modify→SET, echoes the token from the latest GET, and verifies by readback; `--tab 3` edits the 17-byte Steam block |
 | `mode` | `eacloud`, `km`, `keyboard` or `steam`; fire-and-forget because the device reboots. In Steam mode the vendor channel is on interface 1 of `054C:05C4` — see [troubleshooting.md](troubleshooting.md#steam-mode-hid_playstation-kills-the-vendor-hidraw) if no node is found |
-| `edit VALUE` | op `0x14` numeric edit field (id `0x0008`) |
+| `edit VALUE` | op `0x14` numeric edit field (id `0x0008`) — the Bulbs Effect (breath) time in ms; verified by `0x15` readback (device default 500) |
 | `restore` | op `0x0f` restore defaults |
 | `get` / `set` | raw opcode access; **`set` forwards any opcode with no safety guard — never send `0x0a`, `0x13` or `0x19`** ([firmware.md](firmware.md#4-hidden-opcodes--never-send)) |
 | `flash` | gates: image length ≤ `0x19000`, explicit `--flash`, `--force` for a same-version reflash |

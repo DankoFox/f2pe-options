@@ -279,3 +279,22 @@ live-verifies the whole Steam path from Linux.
   `knob-set --tab`, Steam tab row), architecture.md (mode-detection flow,
   API table), troubleshooting.md (Steam bullets + hid_playstation section),
   open-questions.md (next steps 1–2 done, live-verification row).
+
+## 2027-01-01 — Bulbs Effect time: GUI field + readback-verified `edit`
+
+- **GUI**: new "Bulbs Effect time" spinbox (50–5000 ms, 50 ms steps) in the
+  Globe setup panel next to Brightness. Populated from the `0x15` reply during
+  read-all, auto-applied on change via `0x14`, readback-verified through a new
+  `set_edit` DeviceWorker op (never sent from the UI thread).
+- **CLI**: `f2pe edit VALUE` now verifies the write — GET `0x15` after SET
+  `0x14`, exits non-zero on mismatch. New helpers `build_edit(ms)`
+  (`00 08 <u16 BE>`) and `parse_edit(raw)` (raw → ms, `None` for foreign ids)
+  in `f2pe/core.py`, shared by CLI and GUI.
+- **Offline selftest**: `0x14` corpus frames now round-trip through
+  `parse_edit`/`build_edit`; explicit checks for the live default (500 ms,
+  `000801f4`) and rejection of foreign ids.
+- **Live verification (2027-01-01)**: baseline `0x15`→`000801f4` (500 ms) →
+  `edit 250` readback `000800fa` verified → `get 0x15` confirms persistence →
+  `edit 500` restored, verified.
+- Docs updated: usage.md (Globe panel row, `edit` row/example),
+  architecture.md (API table: edit-field helpers).

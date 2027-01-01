@@ -421,6 +421,18 @@ def build_lighting(sub, floats):
     return bytes([sub]) + struct.pack('<12f', *floats)
 
 
+def parse_edit(raw):
+    """Decode the 0x15 GET reply -> Bulbs Effect time in ms (None if not id 0x0008)."""
+    if len(raw) < 4 or raw[0] != 0x00 or raw[1] != 0x08:
+        return None
+    return struct.unpack('>H', raw[2:4])[0]
+
+
+def build_edit(ms):
+    """Build the 0x14 SET payload: Bulbs Effect (breath) time in ms, u16 BE, id 0x0008."""
+    return b'\x00\x08' + struct.pack('>H', ms)
+
+
 def commit_lighting(dev):
     """Re-send lighting sub 4 so the firmware re-renders the LEDs.
 
@@ -559,10 +571,18 @@ def cmd_mode(args, dev):
 
 
 def cmd_edit(args, dev):
-    pl = b'\x00\x08' + struct.pack('>H', args.value)
+    pl = build_edit(args.value)
     print('0x14 SET payload:', pl.hex())
     r = dev.set(0x14, pl)
     print('ack:', r.hex() or '(empty)')
+    raw = dev.get(0x15, b'')
+    print('0x15 readback:', raw.hex())
+    got = parse_edit(raw)
+    if got is None:
+        raise SystemExit('unexpected 0x15 reply: %s' % raw.hex())
+    if got != args.value:
+        raise SystemExit('readback mismatch: sent %d ms, read %d ms' % (args.value, got))
+    print('verified: %d ms' % got)
 
 
 def cmd_restore(args, dev):
