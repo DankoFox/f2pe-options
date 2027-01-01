@@ -590,3 +590,10 @@ live-verifies the whole Steam path from Linux.
   `FUN_14001b640` single-instance/`tasklist` guard (mutex `StakStar`, scans
   competing configurator process names). Docs updated: firmware.md,
   reverse-engineering.md, open-questions.md.
+
+## 2027-01-02 — Release v0.2.0
+
+- Bumped `__version__` to `0.2.0` (new `f2pe leds` HID LED control CLI, GUI
+  KD/HID text fixes, mode-switch overlap documentation, USB/LED maps, and the
+  earlier lighting/reverse-engineering updates). Tag `v0.2.0` marks this
+  release commit.

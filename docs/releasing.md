@@ -6,7 +6,7 @@ published. Build commands are also listed in [`AGENTS.md`](../AGENTS.md#commands
 ## Version
 
 Single source of truth: `__version__` in `f2pe/__init__.py` (currently
-`0.1.0`). `pyproject.toml` reads it dynamically; the standalone build and the
+`0.2.0`). `pyproject.toml` reads it dynamically; the standalone build and the
 AUR scripts parse it with `sed`. Bump it there and nowhere else.
 
 ## Python package (wheel + sdist)
